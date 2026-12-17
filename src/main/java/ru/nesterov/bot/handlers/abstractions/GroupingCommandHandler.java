@@ -52,6 +52,6 @@ public abstract class GroupingCommandHandler extends InvocableCommandHandler {
     }
 
     public List<String> getGroupedCommandHandlersNames() {
-        return List.of(groupedCommandHandlersNames.toArray(String[]::new));
+        return List.copyOf(groupedCommandHandlersNames);
     }
 }
