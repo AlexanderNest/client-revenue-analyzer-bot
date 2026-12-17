@@ -3,7 +3,7 @@ package ru.nesterov.bot.handlers.implementation.invocable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.telegram.telegrambots.meta.api.methods.BotApiMethod;
+import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
 import org.telegram.telegrambots.meta.api.methods.ParseMode;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
@@ -49,7 +49,7 @@ public class BotInstructionsCommandHandler extends InvocableCommandHandler {
     }
 
     @Override
-    public List<BotApiMethod<?>> handle(Update update){
+    public List<PartialBotApiMethod<?>> handle(Update update) {
         long chatId = TelegramUpdateUtils.getChatId(update);
         if (update.hasCallbackQuery()) {
             String callbackValue = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData()).getValue();
