@@ -54,6 +54,11 @@ public class GetPdfReportHandler extends StatefulCommandHandler<State, GetPdfRep
         return "Сформировать PDF-отчет";
     }
 
+    @Override
+    public String getDescription() {
+        return "Сформировать PDF-отчет по встречам с клиентом за выбранный период";
+    }
+
     private List<PartialBotApiMethod<?>> handleCallbackPrev(Update update) {
         LocalDate displayedMonth = getStateMachine(update).getMemory().getDisplayedMonth().minusMonths(1);
         getStateMachine(update).getMemory().setDisplayedMonth(displayedMonth);

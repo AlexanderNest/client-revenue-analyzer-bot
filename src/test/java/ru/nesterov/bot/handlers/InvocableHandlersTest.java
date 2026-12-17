@@ -28,4 +28,17 @@ public class InvocableHandlersTest extends AbstractHandlerTest {
             assertTrue(StringUtils.isNotBlank(command), "Команда + '" + command + "' не должна быть пустой или состоять из пробелов для handler: " + handler.getClass().getSimpleName());
         }
     }
+
+    @Test
+    public void allHandlersDescriptionIsNotEmpty() {
+        assertFalse(handlers.isEmpty(), "Handlers list не должен быть пустым");
+
+        for (InvocableCommandHandler handler : handlers) {
+            assertNotNull(handler, "Handler не должен быть null");
+
+            String description = handler.getDescription();
+            assertTrue(StringUtils.isNotBlank(description),
+                    "Описание не должно быть пустым или состоять из пробелов для handler: " + handler.getClass().getSimpleName());
+        }
+    }
 }

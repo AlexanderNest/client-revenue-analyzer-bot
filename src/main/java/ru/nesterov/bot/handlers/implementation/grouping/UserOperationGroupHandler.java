@@ -21,6 +21,11 @@ public class UserOperationGroupHandler extends GroupingCommandHandler {
     }
 
     @Override
+    public String getDescription() {
+        return "Анализ продуктивности и сервисные функции";
+    }
+
+    @Override
     public int getOrder() {
         return 3;
     }
