@@ -2,12 +2,12 @@ package ru.nesterov.bot.handlers.implementation.invocable.stateful.GetPdfReport;
 
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.exception.UserFriendlyException;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.handlers.implementation.invocable.stateful.getSchedule.InlineCalendarBuilder;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.io.InputStream;
@@ -33,20 +33,39 @@ public class GetPdfReportHandler extends StatefulCommandHandler<State, GetPdfRep
 
     @Override
     protected void initTransitions() {
-        stateMachineProvider
-                .addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::handleCommandInputAndSendClients)
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT,
+                (ctx) -> getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, для которого хотите получить PDF-отчет:"));
 
-                .addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.SELECT_FIRST_DATE, this::handleClientNameAndSendFirstDateInput)
+        addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.SELECT_FIRST_DATE,
+                (ctx) -> {
+                    if (ctx.getMemory().getClientName() == null) {
+                        ctx.getMemory().setClientName(callbackValue(ctx));
+                    }
+                    ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
+                },
+                (ctx) -> renderCalendar(ctx, ENTER_FIRST_DATE, ctx.getMemory().getDisplayedMonth()));
 
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_DATE, State.SELECT_SECOND_DATE, this::handleFirstDateAndSendSecondDateInput)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_PREV, State.SELECT_FIRST_DATE, this::handleCallbackPrev)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_NEXT, State.SELECT_FIRST_DATE, this::handleCallbackNext)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_TODAY, State.SELECT_FIRST_DATE, this::handleCallbackToday)
+        addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_DATE, State.SELECT_SECOND_DATE,
+                (ctx) -> ctx.getMemory().setFirstDate(LocalDate.parse(callbackValue(ctx))),
+                (ctx) -> renderCalendar(ctx, ENTER_SECOND_DATE, ctx.getMemory().getFirstDate()));
 
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_DATE, State.FINISH, this::handleSecondDateAndSendPdfReport)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_PREV, State.SELECT_SECOND_DATE, this::handleCallbackPrev)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_NEXT, State.SELECT_SECOND_DATE, this::handleCallbackNext)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_TODAY, State.SELECT_SECOND_DATE, this::handleCallbackToday);
+        addCalendarNavigation(State.SELECT_FIRST_DATE);
+        addCalendarNavigation(State.SELECT_SECOND_DATE);
+
+        addTerminalTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_DATE, State.FINISH,
+                this::processPdfReport, this::renderPdfReport);
+    }
+
+    private void addCalendarNavigation(State state) {
+        addTransition(state, Action.CALLBACK_PREV, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().minusMonths(1)),
+                this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_NEXT, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().plusMonths(1)),
+                this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_TODAY, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1)),
+                this::renderMonthSwitch);
     }
 
     @Override
@@ -54,94 +73,54 @@ public class GetPdfReportHandler extends StatefulCommandHandler<State, GetPdfRep
         return "Сформировать PDF-отчет";
     }
 
-    private List<PartialBotApiMethod<?>> handleCallbackPrev(Update update) {
-        LocalDate displayedMonth = getStateMachine(update).getMemory().getDisplayedMonth().minusMonths(1);
-        getStateMachine(update).getMemory().setDisplayedMonth(displayedMonth);
-        return handleMonthSwitch(update);
-    }
-
-    private List<PartialBotApiMethod<?>> handleClientNameAndSendFirstDateInput(Update update) {
-        if (getStateMachine(update).getMemory().getClientName() == null) {
-            ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-            getStateMachine(update).getMemory().setClientName(buttonCallback.getValue());
-        }
-        getStateMachine(update).getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
-        return sendCalendarKeyBoard(update, ENTER_FIRST_DATE, getStateMachine(update).getMemory().getDisplayedMonth());
-    }
-
-    private List<PartialBotApiMethod<?>> handleFirstDateAndSendSecondDateInput(Update update) {
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-
-        getStateMachine(update).getMemory().setFirstDate(LocalDate.parse(buttonCallback.getValue()));
-        return sendCalendarKeyBoard(update, ENTER_SECOND_DATE, getStateMachine(update).getMemory().getFirstDate());
-    }
-
-    private List<PartialBotApiMethod<?>> handleSecondDateAndSendPdfReport(Update update) {
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-        GetPdfReportRequest memory = getStateMachine(update).getMemory();
-
-        LocalDate selectedDate = LocalDate.parse(buttonCallback.getValue());
+    private void processPdfReport(StepContext<State, GetPdfReportRequest> ctx) {
+        GetPdfReportRequest memory = ctx.getMemory();
+        LocalDate selectedDate = LocalDate.parse(callbackValue(ctx));
         if (selectedDate.isBefore(memory.getFirstDate())) {
             throw new UserFriendlyException(
                     "Вторая дата не может быть раньше первой (%s). Выберите дату еще раз"
-                            .formatted(memory.getFirstDate().format(DATE_FORMATTER))
-            );
+                            .formatted(memory.getFirstDate().format(DATE_FORMATTER)));
         }
         memory.setSecondDate(selectedDate.plusDays(1));
 
-        long chatId = TelegramUpdateUtils.getChatId(update);
-
-        InputStream inputStream = client.getClientPdfReportInputStream(
-                TelegramUpdateUtils.getUserId(update),
+        InputStream stream = client.getClientPdfReportInputStream(
+                TelegramUpdateUtils.getUserId(ctx.getUpdate()),
                 memory.getClientName(),
                 memory.getFirstDate().atStartOfDay(),
-                memory.getSecondDate().atStartOfDay()
-        );
+                memory.getSecondDate().atStartOfDay());
+        ctx.setResult(stream);
+    }
 
-        String fileName = "report_%s_%s.pdf".formatted(
-                memory.getClientName(),
-                LocalDateTime.now().format(FILE_NAME_DATE_FORMATTER)
-        );
+    private List<PartialBotApiMethod<?>> renderPdfReport(StepContext<State, GetPdfReportRequest> ctx) {
+        GetPdfReportRequest memory = ctx.getMemory();
+        long chatId = TelegramUpdateUtils.getChatId(ctx.getUpdate());
+        String fileName = "report_%s_%s.pdf".formatted(memory.getClientName(), LocalDateTime.now().format(FILE_NAME_DATE_FORMATTER));
 
         List<PartialBotApiMethod<?>> messages = new ArrayList<>();
-        messages.addAll(editMessage(chatId, TelegramUpdateUtils.getMessageId(update), "PDF-отчет отправлен", null));
-        messages.addAll(buildSendDocument(chatId, inputStream, fileName));
-
+        messages.addAll(editMessage(chatId, TelegramUpdateUtils.getMessageId(ctx.getUpdate()), "PDF-отчет отправлен", null));
+        messages.addAll(buildSendDocument(chatId, (InputStream) ctx.getResult(), fileName));
         return messages;
     }
 
-    private List<PartialBotApiMethod<?>> sendCalendarKeyBoard(Update update, String text, LocalDate date) {
-        return editMessage(TelegramUpdateUtils.getChatId(update),
-                TelegramUpdateUtils.getMessageId(update),
-                text,
-                inlineCalendarBuilder.createCalendarMarkup(date, getCommand(), buttonCallbackService)
-        );
-    }
-
-    private List<PartialBotApiMethod<?>> handleCommandInputAndSendClients(Update update) {
-        return getClientNamesKeyboard(update, "Выберите клиента, для которого хотите получить PDF-отчет:");
-    }
-
-    private List<PartialBotApiMethod<?>> handleCallbackToday(Update update) {
-        LocalDate today = LocalDate.now();
-        getStateMachine(update).getMemory().setDisplayedMonth(today.withDayOfMonth(1));
-        return handleMonthSwitch(update);
-    }
-
-    private List<PartialBotApiMethod<?>> handleCallbackNext(Update update) {
-        LocalDate displayedMonth = getStateMachine(update).getMemory().getDisplayedMonth().plusMonths(1);
-        getStateMachine(update).getMemory().setDisplayedMonth(displayedMonth);
-        return handleMonthSwitch(update);
-    }
-
-    private List<PartialBotApiMethod<?>> handleMonthSwitch(Update update) {
+    private List<PartialBotApiMethod<?>> renderMonthSwitch(StepContext<State, GetPdfReportRequest> ctx) {
         String calendarMessage = "";
-        if (getStateMachine(update).getMemory().getFirstDate() == null) {
+        if (ctx.getMemory().getFirstDate() == null) {
             calendarMessage = ENTER_FIRST_DATE;
-        } else if (getStateMachine(update).getMemory().getSecondDate() == null) {
+        } else if (ctx.getMemory().getSecondDate() == null) {
             calendarMessage = ENTER_SECOND_DATE;
         }
-        LocalDate firstDayOfMonth = getStateMachine(update).getMemory().getDisplayedMonth().withDayOfMonth(1);
-        return sendCalendarKeyBoard(update, calendarMessage, firstDayOfMonth);
+        return renderCalendar(ctx, calendarMessage, ctx.getMemory().getDisplayedMonth().withDayOfMonth(1));
+    }
+
+    private List<PartialBotApiMethod<?>> renderCalendar(StepContext<State, GetPdfReportRequest> ctx, String text, LocalDate date) {
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                text,
+                inlineCalendarBuilder.createCalendarMarkup(date, getCommand(), buttonCallbackService));
+    }
+
+    private String callbackValue(StepContext<State, GetPdfReportRequest> ctx) {
+        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        return buttonCallback.getValue();
     }
 }

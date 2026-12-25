@@ -118,6 +118,7 @@ class MakeEventsBackupHandlerTest extends RegisteredUserHandlerTest {
         ButtonCallback callback = new ButtonCallback();
         callback.setCommand(command);
         callback.setValue(request.getIsEventsBackupMade().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
         callbackQuery.setMessage(callbackMessage);
@@ -199,6 +200,7 @@ class MakeEventsBackupHandlerTest extends RegisteredUserHandlerTest {
         ButtonCallback callback = new ButtonCallback();
         callback.setCommand(command);
         callback.setValue(request.getIsEventsBackupMade().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
         callbackQuery.setMessage(callbackMessage);
@@ -280,6 +282,7 @@ class MakeEventsBackupHandlerTest extends RegisteredUserHandlerTest {
         ButtonCallback callback = new ButtonCallback();
         callback.setCommand(command);
         callback.setValue(request.getIsEventsBackupMade().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
         callbackQuery.setMessage(callbackMessage);

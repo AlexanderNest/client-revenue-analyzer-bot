@@ -82,7 +82,7 @@ public class ActionService {
         ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(callbackData);
         String value = buttonCallback.getValue();
 
-        if (command.equals(value)) {
+        if (command.equals(value) && expectedActions.contains(Action.COMMAND_INPUT)) {
             return Action.COMMAND_INPUT;
         }
 

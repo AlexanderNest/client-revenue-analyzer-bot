@@ -2,10 +2,10 @@ package ru.nesterov.bot.handlers.implementation.invocable.stateful.updateClient;
 
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.util.List;
@@ -25,89 +25,67 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
 
     @Override
     protected void initTransitions() {
-        stateMachineProvider
-                .addTransition(STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::handleCommandInputAndSendClientNamesKeyboard)
-                .addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.APPROVE_NAME_CHANGE, this::handleClientNameAndSendNameChangeApprove)
+        addTransition(STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT,
+                this::renderSelectClient);
 
-                .addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PRICE_CHANGE, this::handleChangeNameFalseAndSendPriceChangeApprove)
-                .addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_NAME, this::handleChangeNameTrueAndAskForNewName)
-                .addTransition(State.CHANGE_NAME, Action.ANY_STRING, State.APPROVE_PRICE_CHANGE, this::handleNewClientNameInputAndSendPriceChangeApprove)
+        addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.APPROVE_NAME_CHANGE,
+                (ctx) -> ctx.getMemory().setClientName(callbackValue(ctx)),
+                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить имя клиента?"));
 
-                .addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_DESCRIPTION_CHANGE, this::handleFalsePriceChangingAndAskForChangeDescription)
-                .addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PRICE, this::handleTruePriceChangingAndAskForNewPrice)
-                .addTransition(State.CHANGE_PRICE, Action.ANY_STRING, State.APPROVE_DESCRIPTION_CHANGE, this::handleNewPriceInputAndSendDescriptionChangeApprove)
+        addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PRICE_CHANGE,
+                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?"));
+        addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_NAME,
+                (ctx) -> renderPlain(ctx, "Введите новое имя:"));
+        addTransition(State.CHANGE_NAME, Action.ANY_STRING, State.APPROVE_PRICE_CHANGE,
+                (ctx) -> ctx.getMemory().setNewName(ctx.getUpdate().getMessage().getText()),
+                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?"));
 
-                .addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PHONE_CHANGE, this::handleFalseDescriptionChangingAndSendUpdatePhoneApprove)
-                .addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_DESCRIPTION, this::handleTrueDescriptionChangingAndAskForChangeDescription)
-                .addTransition(State.CHANGE_DESCRIPTION, Action.ANY_STRING, State.APPROVE_PHONE_CHANGE, this::handleDescriptionInputAndAskForChangePhone)
+        addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_DESCRIPTION_CHANGE,
+                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить описание клиента?"));
+        addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PRICE,
+                (ctx) -> renderPlain(ctx, "Введите новую стоимость клиента за час: "));
+        addTransition(State.CHANGE_PRICE, Action.ANY_STRING, State.APPROVE_DESCRIPTION_CHANGE,
+                (ctx) -> ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText())),
+                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить описание клиента?"));
 
-                .addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.FINISH, this::handleFalsePhoneChangingAndAndUpdateClient)
-                .addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PHONE, this::handleTruePhoneChangingAndAskForNewPhone)
-                .addTransition(State.CHANGE_PHONE, Action.ANY_STRING, State.FINISH, this::handleInputPhoneAndUpdateClient);
+        addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PHONE_CHANGE,
+                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?"));
+        addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_DESCRIPTION,
+                (ctx) -> renderPlain(ctx, "Введите новое описание клиента: "));
+        addTransition(State.CHANGE_DESCRIPTION, Action.ANY_STRING, State.APPROVE_PHONE_CHANGE,
+                (ctx) -> ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText()),
+                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?"));
+
+        addTerminalTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.FINISH,
+                this::processUpdateClient,
+                (ctx) -> editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                        TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                        formatUpdateClients((UpdateClientResponse) ctx.getResult()), null));
+        addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PHONE,
+                (ctx) -> renderPlain(ctx, "Введите новый номер телефона: "));
+        addTerminalTransition(State.CHANGE_PHONE, Action.ANY_STRING, State.FINISH,
+                (ctx) -> {
+                    ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
+                    processUpdateClient(ctx);
+                },
+                (ctx) -> renderPlain(ctx, formatUpdateClients((UpdateClientResponse) ctx.getResult())));
     }
 
-    public List<PartialBotApiMethod<?>> handleCommandInputAndSendClientNamesKeyboard(Update update) {
-        return getClientNamesKeyboard(update, "Выберите клиента для обновления данных:");
+    private List<PartialBotApiMethod<?>> renderSelectClient(StepContext<State, UpdateClientRequest> ctx) {
+        return getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента для обновления данных:");
     }
 
-    private List<PartialBotApiMethod<?>> handleClientNameAndSendNameChangeApprove(Update update) {
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-        getStateMachine(update).getMemory().setClientName(buttonCallback.getValue());
-        return getApproveKeyBoardMessage(update, "Обновить имя клиента?");
+    private void processUpdateClient(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.setResult(client.updateClient(TelegramUpdateUtils.getChatId(ctx.getUpdate()), ctx.getMemory()));
     }
 
-    private List<PartialBotApiMethod<?>> handleChangeNameTrueAndAskForNewName(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите новое имя:");
+    private String callbackValue(StepContext<State, UpdateClientRequest> ctx) {
+        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        return buttonCallback.getValue();
     }
 
-    private List<PartialBotApiMethod<?>> handleNewClientNameInputAndSendPriceChangeApprove(Update update) {
-        getStateMachine(update).getMemory().setNewName(update.getMessage().getText());
-        return getApproveKeyBoardMessage(update, "Обновить стоимость за час клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleChangeNameFalseAndSendPriceChangeApprove(Update update) {
-        return editCurrentApproveKeyboardMessage(update, "Обновить стоимость за час клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleTruePriceChangingAndAskForNewPrice(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите новую стоимость клиента за час: ");
-    }
-
-    private List<PartialBotApiMethod<?>> handleNewPriceInputAndSendDescriptionChangeApprove(Update update) {
-        getStateMachine(update).getMemory().setPricePerHour(Integer.parseInt(update.getMessage().getText()));
-        return getApproveKeyBoardMessage(update, "Обновить описание клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleFalsePriceChangingAndAskForChangeDescription(Update update) {
-        return editCurrentApproveKeyboardMessage(update, "Обновить описание клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleFalseDescriptionChangingAndSendUpdatePhoneApprove(Update update) {
-        return editCurrentApproveKeyboardMessage(update, "Обновить номер телефона клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleTrueDescriptionChangingAndAskForChangeDescription(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите новое описание клиента: ");
-    }
-
-    private List<PartialBotApiMethod<?>> handleDescriptionInputAndAskForChangePhone(Update update) {
-        getStateMachine(update).getMemory().setDescription(update.getMessage().getText());
-        return getApproveKeyBoardMessage(update, "Обновить номер телефона клиента?");
-    }
-
-    private List<PartialBotApiMethod<?>> handleFalsePhoneChangingAndAndUpdateClient(Update update) {
-        UpdateClientResponse updateClientResponse = client.updateClient(TelegramUpdateUtils.getChatId(update), getStateMachine(update).getMemory());
-        return editMessage(TelegramUpdateUtils.getChatId(update), TelegramUpdateUtils.getMessageId(update), formatUpdateClients(updateClientResponse), null);
-    }
-
-    private List<PartialBotApiMethod<?>> handleTruePhoneChangingAndAskForNewPhone(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите новый номер телефона: ");
-    }
-
-    private List<PartialBotApiMethod<?>> handleInputPhoneAndUpdateClient(Update update) {
-        getStateMachine(update).getMemory().setPhone(update.getMessage().getText());
-        UpdateClientResponse updateClientResponse = client.updateClient(TelegramUpdateUtils.getChatId(update), getStateMachine(update).getMemory());
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), formatUpdateClients(updateClientResponse));
+    private List<PartialBotApiMethod<?>> renderPlain(StepContext<State, UpdateClientRequest> ctx, String text) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), text);
     }
 
     private String formatUpdateClients(UpdateClientResponse response) {

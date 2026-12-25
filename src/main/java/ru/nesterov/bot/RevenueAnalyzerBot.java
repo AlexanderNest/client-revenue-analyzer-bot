@@ -26,25 +26,27 @@ public class RevenueAnalyzerBot extends TelegramLongPollingBot {
     private final BotProperties botProperties;
     private final ExecutorService executorService;
     private final KeyboardUpdateService keyboardUpdateService;
-    private final UpdateUserControlButtonsHandler updateUserControlButtonsHandler;
+    private final ChatSerialExecutor chatSerialExecutor;
 
 
     public RevenueAnalyzerBot(BotProperties botProperties, HandlersService handlersService,
                               ExecutorService executorService,
                               UpdateUserControlButtonsHandler updateUserControlButtonsHandler,
-                              KeyboardUpdateService keyboardUpdateService) {
+                              KeyboardUpdateService keyboardUpdateService,
+                              ChatSerialExecutor chatSerialExecutor) {
         super(botProperties.getApiToken());
 
         this.handlersService = handlersService;
         this.botProperties = botProperties;
         this.executorService = executorService;
-        this.updateUserControlButtonsHandler = updateUserControlButtonsHandler;
+        this.chatSerialExecutor = chatSerialExecutor;
         this.keyboardUpdateService = keyboardUpdateService;
     }
 
     @Override
     public void onUpdateReceived(Update update) {
-        executorService.execute(() -> handleUpdate(update));
+        long chatId = TelegramUpdateUtils.getChatId(update);
+        chatSerialExecutor.execute(chatId, () -> handleUpdate(update));
     }
 
     public void handleUpdate(Update update) {
@@ -65,10 +67,10 @@ public class RevenueAnalyzerBot extends TelegramLongPollingBot {
         try {
             sendMessages = commandHandler.handle(update);
         } catch (Exception exception) {
-            handlersService.resetBrokeHandler(commandHandler, chatId);
-            sendMessages = buildTextMessage(update, exception.getMessage());
-        } finally {
-            handlersService.resetFinishedHandlers(chatId);
+            String errorText = exception.getMessage() != null
+                    ? exception.getMessage()
+                    : "Возникла ошибка. Обратитесь к разработчику";
+            sendMessages = buildTextMessage(update, errorText);
         }
 
         sendMessages = enrichWithCommandButtons(sendMessages, update);

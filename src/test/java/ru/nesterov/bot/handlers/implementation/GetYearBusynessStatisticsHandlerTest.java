@@ -54,6 +54,9 @@ class GetYearBusynessStatisticsHandlerTest extends RegisteredUserHandlerTest {
 
         when(client.getYearBusynessStatistics(anyLong(), anyInt())).thenReturn(getYearBusynessStatisticsResponse);
 
+        // С раздела 4 плана любая ошибка (включая UserFriendlyException) завершает сессию:
+        // для продолжения пользователь заново вводит команду.
+        commandHandler.handle(createUpdateWithMessage("Анализ занятости за год"));
         List<PartialBotApiMethod<?>> botApiMethod = commandHandler.handle(createUpdateWithMessage("2024"));
         assertInstanceOf(SendMessage.class, botApiMethod.get(0));
         SendMessage sendStatistics = (SendMessage) botApiMethod.get(0);

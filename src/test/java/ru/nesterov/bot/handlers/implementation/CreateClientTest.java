@@ -133,6 +133,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(request.getIdGenerationNeeded().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
 
@@ -233,6 +234,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(request.getIdGenerationNeeded().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
 
@@ -327,6 +329,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(request.getIdGenerationNeeded().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
 
@@ -426,6 +429,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(request.getIdGenerationNeeded().toString());
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
 

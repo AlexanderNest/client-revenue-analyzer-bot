@@ -1,16 +1,14 @@
 package ru.nesterov.bot.handlers.implementation.invocable.stateful.getSchedule;
 
-
-import lombok.SneakyThrows;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.dto.ClientAllScheduleResponse;
 import ru.nesterov.bot.dto.GetClientScheduleRequest;
 import ru.nesterov.bot.dto.GetClientScheduleResponse;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.time.LocalDate;
@@ -18,10 +16,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
-
-/**
- * Получение информации о расписании указанного клиента
- */
 
 @Component
 public class GetClientScheduleCommandHandler extends StatefulCommandHandler<State, GetClientScheduleRequest> {
@@ -37,72 +31,77 @@ public class GetClientScheduleCommandHandler extends StatefulCommandHandler<Stat
 
     @Override
     public void initTransitions() {
-        stateMachineProvider
-                .addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::handleCommandInputAndSendClients)
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT,
+                (ctx) -> getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, для которого хотите получить расписание:"));
 
-                .addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.SELECT_FIRST_DATE, this::handleClientName)
+        addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.SELECT_FIRST_DATE,
+                (ctx) -> {
+                    if (ctx.getMemory().getClientName() == null) {
+                        ctx.getMemory().setClientName(callbackValue(ctx));
+                    }
+                    ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
+                },
+                (ctx) -> renderCalendar(ctx, ENTER_FIRST_DATE, ctx.getMemory().getDisplayedMonth()));
 
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_DATE, State.SELECT_SECOND_DATE, this::handleFirstDate)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_PREV, State.SELECT_FIRST_DATE, this::handleCallbackPrev)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_NEXT, State.SELECT_FIRST_DATE, this::handleCallbackNext)
-                .addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_TODAY, State.SELECT_FIRST_DATE, this::handleCallbackToday)
+        addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_DATE, State.SELECT_SECOND_DATE,
+                (ctx) -> ctx.getMemory().setFirstDate(LocalDate.parse(callbackValue(ctx))),
+                (ctx) -> renderCalendar(ctx, ENTER_SECOND_DATE, ctx.getMemory().getFirstDate()));
 
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_DATE, State.FINISH, this::handleSecondDate)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_PREV, State.SELECT_SECOND_DATE, this::handleCallbackPrev)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_NEXT, State.SELECT_SECOND_DATE, this::handleCallbackNext)
-                .addTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_TODAY, State.SELECT_SECOND_DATE, this::handleCallbackToday);
+        addCalendarNavigation(State.SELECT_FIRST_DATE);
+        addCalendarNavigation(State.SELECT_SECOND_DATE);
+
+        addTerminalTransition(State.SELECT_SECOND_DATE, Action.CALLBACK_DATE, State.FINISH,
+                this::processSchedule, this::renderSchedule);
     }
 
-    private List<PartialBotApiMethod<?>> handleClientName(Update update) {
-        if (getStateMachine(update).getMemory().getClientName() == null) {
-            ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-            getStateMachine(update).getMemory().setClientName(buttonCallback.getValue());
+    private void addCalendarNavigation(State state) {
+        addTransition(state, Action.CALLBACK_PREV, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().minusMonths(1)),
+                this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_NEXT, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().plusMonths(1)),
+                this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_TODAY, state,
+                (ctx) -> ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1)),
+                this::renderMonthSwitch);
+    }
+
+    private void processSchedule(StepContext<State, GetClientScheduleRequest> ctx) {
+        GetClientScheduleRequest memory = ctx.getMemory();
+        memory.setSecondDate(LocalDate.parse(callbackValue(ctx)).plusDays(1));
+        ctx.setResult(client.getClientSchedule(
+                TelegramUpdateUtils.getUserId(ctx.getUpdate()),
+                memory.getClientName(),
+                memory.getFirstDate().atStartOfDay(),
+                memory.getSecondDate().atStartOfDay()));
+    }
+
+    private List<PartialBotApiMethod<?>> renderSchedule(StepContext<State, GetClientScheduleRequest> ctx) {
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                formatClientSchedule((ClientAllScheduleResponse) ctx.getResult()), null);
+    }
+
+    private List<PartialBotApiMethod<?>> renderMonthSwitch(StepContext<State, GetClientScheduleRequest> ctx) {
+        String calendarMessage = "";
+        if (ctx.getMemory().getFirstDate() == null) {
+            calendarMessage = ENTER_FIRST_DATE;
+        } else if (ctx.getMemory().getSecondDate() == null) {
+            calendarMessage = ENTER_SECOND_DATE;
         }
-        getStateMachine(update).getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
-        return sendCalendarKeyBoard(update, ENTER_FIRST_DATE, getStateMachine(update).getMemory().getDisplayedMonth());
+        return renderCalendar(ctx, calendarMessage, ctx.getMemory().getDisplayedMonth().withDayOfMonth(1));
     }
 
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleFirstDate(Update update) {
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-
-        getStateMachine(update).getMemory().setFirstDate(LocalDate.parse(buttonCallback.getValue()));
-        return sendCalendarKeyBoard(update, ENTER_SECOND_DATE, getStateMachine(update).getMemory().getFirstDate());
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleSecondDate(Update update) {
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-
-        getStateMachine(update).getMemory().setSecondDate(LocalDate.parse(buttonCallback.getValue()).plusDays(1));
-        return sendClientSchedule(update);
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> sendCalendarKeyBoard(Update update, String text, LocalDate date) {
-        return editMessage(TelegramUpdateUtils.getChatId(update),
-                TelegramUpdateUtils.getMessageId(update),
+    private List<PartialBotApiMethod<?>> renderCalendar(StepContext<State, GetClientScheduleRequest> ctx, String text, LocalDate date) {
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
                 text,
-                inlineCalendarBuilder.createCalendarMarkup(date, getCommand(), buttonCallbackService)
-        );
+                inlineCalendarBuilder.createCalendarMarkup(date, getCommand(), buttonCallbackService));
     }
 
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleCommandInputAndSendClients(Update update) {
-        return getClientNamesKeyboard(update, "Выберите клиента, для которого хотите получить расписание:");
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> sendClientSchedule(Update update) {
-        ClientAllScheduleResponse response = client.getClientSchedule(
-                TelegramUpdateUtils.getUserId(update),
-                getStateMachine(update).getMemory().getClientName(),
-                getStateMachine(update).getMemory().getFirstDate().atStartOfDay(),
-                getStateMachine(update).getMemory().getSecondDate().atStartOfDay());
-
-        return editMessage(TelegramUpdateUtils.getChatId(update),
-                TelegramUpdateUtils.getMessageId(update),
-                formatClientSchedule(response), null);
+    private String callbackValue(StepContext<State, GetClientScheduleRequest> ctx) {
+        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        return buttonCallback.getValue();
     }
 
     private String formatClientSchedule(ClientAllScheduleResponse response) {
@@ -110,7 +109,6 @@ public class GetClientScheduleCommandHandler extends StatefulCommandHandler<Stat
         DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru"));
 
         String clientName = response.getClientName() != null ? response.getClientName() : "Клиент";
-
         List<GetClientScheduleResponse> events = response.getEvents();
 
         if (events == null || events.isEmpty()) {
@@ -124,63 +122,10 @@ public class GetClientScheduleCommandHandler extends StatefulCommandHandler<Stat
                     String endTime = schedule.getEventEnd().format(timeFormatter);
                     String requiresShiftInfo = schedule.isRequiresShift() ? "\n⚠️ Требуется перенос" : "";
 
-                    return String.format(
-                            "📅 Дата: %s\n⏰ Время: %s - %s%s",
-                            startDate, startTime, endTime, requiresShiftInfo);
+                    return String.format("📅 Дата: %s\n⏰ Время: %s - %s%s", startDate, startTime, endTime, requiresShiftInfo);
                 })
                 .collect(Collectors.joining("\n\n"));
         return String.format("%s\n\n%s", clientName, eventsInfo);
-                }
-
-
-//        if (response.isEmpty()) {
-//            return "📅 Встречи не запланированы";
-//        }
-//
-//        return response.stream()
-//                .map(schedule -> {
-//                    String startDate = schedule.getEventStart().format(dateFormatter);
-//                    String startTime = schedule.getEventStart().format(timeFormatter);
-//                    String endTime = schedule.getEventEnd().format(timeFormatter);
-//                    String requiresShiftInfo = schedule.isRequiresShift() ? "\n⚠️ Требуется перенос" : "";
-//
-//                    return String.format(
-//                            "📅 Дата: %s\n⏰ Время: %s - %s%s",
-//                            startDate, startTime, endTime, requiresShiftInfo);
-//                })
-//                .collect(Collectors.joining("\n\n"));
-//    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleCallbackPrev(Update update) {
-        LocalDate displayedMonth = getStateMachine(update).getMemory().getDisplayedMonth().minusMonths(1);
-        getStateMachine(update).getMemory().setDisplayedMonth(displayedMonth);
-        return handleMonthSwitch(update);
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleCallbackToday(Update update) {
-        LocalDate today = LocalDate.now();
-        getStateMachine(update).getMemory().setDisplayedMonth(today.withDayOfMonth(1));
-        return handleMonthSwitch(update);
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleCallbackNext(Update update) {
-        LocalDate displayedMonth = getStateMachine(update).getMemory().getDisplayedMonth().plusMonths(1);
-        getStateMachine(update).getMemory().setDisplayedMonth(displayedMonth);
-        return handleMonthSwitch(update);
-    }
-
-    private List<PartialBotApiMethod<?>> handleMonthSwitch(Update update) {
-        String calendarMessage = "";
-        if (getStateMachine(update).getMemory().getFirstDate() == null) {
-            calendarMessage = ENTER_FIRST_DATE;
-        } else if (getStateMachine(update).getMemory().getSecondDate() == null) {
-            calendarMessage = ENTER_SECOND_DATE;
-        }
-        LocalDate firstDayOfMonth = getStateMachine(update).getMemory().getDisplayedMonth().withDayOfMonth(1);
-        return sendCalendarKeyBoard(update, calendarMessage, firstDayOfMonth);
     }
 
     @Override

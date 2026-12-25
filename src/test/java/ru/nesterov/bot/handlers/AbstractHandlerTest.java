@@ -7,6 +7,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.telegram.telegrambots.meta.api.objects.Chat;
 import org.telegram.telegrambots.meta.api.objects.Message;
+import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import ru.nesterov.bot.config.BotProperties;
@@ -15,6 +16,8 @@ import ru.nesterov.bot.handlers.implementation.invocable.CancelCommandHandler;
 import ru.nesterov.bot.handlers.implementation.invocable.stateful.getSchedule.InlineCalendarBuilder;
 import ru.nesterov.bot.handlers.service.ButtonCallbackService;
 import ru.nesterov.bot.handlers.service.HandlersService;
+import ru.nesterov.bot.handlers.service.StatefulSessionService;
+import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.integration.ClientRevenueAnalyzerIntegrationClient;
 import ru.nesterov.bot.statemachine.ActionService;
 
@@ -25,6 +28,7 @@ import ru.nesterov.bot.statemachine.ActionService;
         ObjectMapper.class,
         InlineCalendarBuilder.class,
         HandlersService.class,
+        StatefulSessionService.class,
         ButtonCallbackService.class,
         BotProperties.class,
         CancelCommandHandler.class,
@@ -43,6 +47,14 @@ public abstract class AbstractHandlerTest {
     protected BotProperties botProperties;
     @Autowired
     protected CancelCommandHandler cancelCommandHandler;
+    @Autowired
+    protected StatefulSessionService sessionService;
+
+    /** Подставляет в тестовую кнопку sessionId активной сессии этого чата (как это делает бот). */
+    protected void attachActiveSessionId(ButtonCallback callback, CallbackQuery query) {
+        long chatId = query.getMessage() != null ? query.getMessage().getChatId() : 1L;
+        sessionService.getSession(chatId).ifPresent(s -> callback.setSessionId(s.getSessionId()));
+    }
 
     @MockitoBean
     protected ClientRevenueAnalyzerIntegrationClient client;

@@ -1,59 +1,47 @@
 package ru.nesterov.bot.handlers.implementation.invocable.stateful.getYearBusynessStatistics;
 
-import lombok.SneakyThrows;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
-import ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest;
 import ru.nesterov.bot.dto.GetYearBusynessStatisticsResponse;
 import ru.nesterov.bot.exception.UserFriendlyException;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/**
- * Получение годового отчета за указанный год
- */
-
 @Component
-public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<State, GetYearBusynessStatisticsRequest> {
+public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> {
 
     public GetYearBusynessStatisticsHandler() {
-        super(State.STARTED, GetYearBusynessStatisticsRequest.class);
+        super(State.STARTED, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest.class);
     }
 
     @Override
-    public void initTransitions() {
-        stateMachineProvider
-                .addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_YEAR_INPUT, this::askForAYear)
-                .addTransition(State.WAITING_YEAR_INPUT, Action.ANY_STRING, State.FINISH, this::handleYearInput);
+    protected void initTransitions() {
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_YEAR_INPUT,
+                (ctx) -> getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите год для расчета занятости"));
+        addTerminalTransition(State.WAITING_YEAR_INPUT, Action.ANY_STRING, State.FINISH,
+                this::processYear, this::renderYearStatistics);
     }
 
-    private List<PartialBotApiMethod<?>> askForAYear(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите год для расчета занятости");
-    }
-
-    private List<PartialBotApiMethod<?>> handleYearInput(Update update) {
+    private void processYear(StepContext<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> ctx) {
         int year;
         try {
-            year = Integer.parseInt(update.getMessage().getText());
+            year = Integer.parseInt(ctx.getUpdate().getMessage().getText());
         } catch (NumberFormatException e) {
             throw new UserFriendlyException("Введите корректный год");
         }
-
-        getStateMachine(update).getMemory().setYear(year);
-        return sendYearStatistics(update);
+        ctx.getMemory().setYear(year);
+        ctx.setResult(client.getYearBusynessStatistics(TelegramUpdateUtils.getChatId(ctx.getUpdate()), year));
     }
 
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> sendYearStatistics(Update update) {
-        GetYearBusynessStatisticsResponse response = client.getYearBusynessStatistics(TelegramUpdateUtils.getChatId(update),
-                getStateMachine(update).getMemory().getYear());
-        return getPlainSendMessage(update.getMessage().getChatId(), formatYearStatistics(response));
+    private List<PartialBotApiMethod<?>> renderYearStatistics(StepContext<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> ctx) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                formatYearStatistics((GetYearBusynessStatisticsResponse) ctx.getResult()));
     }
 
     private String formatYearStatistics(GetYearBusynessStatisticsResponse response) {
@@ -62,19 +50,11 @@ public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<Sta
         }
 
         String monthHours = response.getMonths().entrySet().stream()
-                .map(monthStatistics -> {
-                    String monthName = monthStatistics.getKey();
-                    Double hours = monthStatistics.getValue();
-                    return String.format(Locale.US, "%s: %.2f ч.", monthName, hours);
-                })
+                .map(monthStatistics -> String.format(Locale.US, "%s: %.2f ч.", monthStatistics.getKey(), monthStatistics.getValue()))
                 .collect(Collectors.joining("\n"));
 
         String dayHours = response.getDays().entrySet().stream()
-                .map(dayStatistics -> {
-                    String dayName = dayStatistics.getKey();
-                    Double hours = dayStatistics.getValue();
-                    return String.format(Locale.US, "%s: %.2f ч.", dayName, hours);
-                })
+                .map(dayStatistics -> String.format(Locale.US, "%s: %.2f ч.", dayStatistics.getKey(), dayStatistics.getValue()))
                 .collect(Collectors.joining("\n"));
 
         return "📊 Анализ занятости за год:\n\n" +
@@ -87,4 +67,3 @@ public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<Sta
         return "Анализ занятости за год";
     }
 }
-

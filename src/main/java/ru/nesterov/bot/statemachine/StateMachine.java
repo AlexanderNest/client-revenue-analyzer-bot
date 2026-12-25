@@ -1,46 +1,54 @@
 package ru.nesterov.bot.statemachine;
 
-import lombok.Getter;
-import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.statemachine.dto.Action;
-import ru.nesterov.bot.statemachine.dto.NextStateFunction;
+import ru.nesterov.bot.statemachine.dto.TransitionDefinition;
 import ru.nesterov.bot.statemachine.dto.TransitionDescription;
+import ru.nesterov.bot.statemachine.dto.TransitionProcessor;
+import ru.nesterov.bot.statemachine.dto.TransitionRenderer;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 
-public class StateMachine<STATE extends Enum<STATE>, ACTION, MEMORY> {
-    private final Map<TransitionDescription<STATE>, NextStateFunction<STATE>> transitions = new ConcurrentHashMap<>();
-    @Getter
-    private STATE currentState;
-    @Getter
-    private final MEMORY memory;
+/**
+ * Статическое описание графа переходов одного сценария.
+ * Не хранит состояние или память конкретного пользователя — эти данные живут в StatefulSession.
+ */
+public class StateMachine<STATE extends Enum<STATE>, MEMORY> {
+    private final STATE initialState;
+    private final Map<TransitionDescription<STATE>, TransitionDefinition<STATE, MEMORY>> transitions =
+            new ConcurrentHashMap<>();
 
-    public StateMachine(STATE initialState, MEMORY memory) {
-        this.currentState = initialState;
-        this.memory = memory;
+    public StateMachine(STATE initialState) {
+        this.initialState = initialState;
     }
 
-    public StateMachine<STATE, ACTION, MEMORY> addTransition(STATE state, Action actionForTransition, STATE nextState, Function<Update, List<PartialBotApiMethod<?>>> functionForTransition) {
-        transitions.put(new TransitionDescription<>(state, actionForTransition), new NextStateFunction<>(nextState, functionForTransition));
+    public STATE getInitialState() {
+        return initialState;
+    }
+
+    public StateMachine<STATE, MEMORY> addTransition(STATE state,
+                                                    Action action,
+                                                    STATE nextState,
+                                                    TransitionProcessor<STATE, MEMORY> processor,
+                                                    TransitionRenderer<STATE, MEMORY> renderer,
+                                                    boolean terminal) {
+        transitions.put(new TransitionDescription<>(state, action),
+                new TransitionDefinition<>(nextState, processor, renderer, terminal));
         return this;
     }
 
-    public List<Action> getExpectedActions() {
+    /** Ожидаемые действия строго для переданного состояния. */
+    public List<Action> getExpectedActions(STATE currentState) {
         return transitions.keySet().stream()
+                .filter(description -> description.getState().equals(currentState))
                 .map(TransitionDescription::getAction)
                 .distinct()
                 .toList();
     }
 
-    public NextStateFunction<STATE> getNextStateFunction(Action action) {
+    /** Поиск перехода строго по паре currentState + action. */
+    public TransitionDefinition<STATE, MEMORY> getTransition(STATE currentState, Action action) {
         return transitions.get(new TransitionDescription<>(currentState, action));
-    }
-
-    public void applyNextState(Action action) {
-        currentState = transitions.get(new TransitionDescription<>(currentState, action)).getState();
     }
 }

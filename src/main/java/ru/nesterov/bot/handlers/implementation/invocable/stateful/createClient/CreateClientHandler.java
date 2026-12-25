@@ -4,86 +4,90 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.dto.CreateClientRequest;
 import ru.nesterov.bot.dto.CreateClientResponse;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.text.SimpleDateFormat;
 import java.util.List;
 
-/**
- * Процесс регистрации нового пользователя
- */
 @Slf4j
 @Component
 public class CreateClientHandler extends StatefulCommandHandler<State, CreateClientRequest> {
-
-    @Override
-    public String getCommand() {
-        return "Добавить клиента";
-    }
 
     public CreateClientHandler() {
         super(State.STARTED, CreateClientRequest.class);
     }
 
     @Override
-    public void initTransitions() {
-        stateMachineProvider
-                .addTransition(State.STARTED, Action.COMMAND_INPUT, State.NAME_INPUT, this::handleCreateClientCommand)
-                .addTransition(State.NAME_INPUT, Action.ANY_STRING, State.PRICE_INPUT, this::handleNameInput)
-                .addTransition(State.PRICE_INPUT, Action.ANY_STRING, State.DESCRIPTION_INPUT, this::handlePricePerHourInput)
-                .addTransition(State.DESCRIPTION_INPUT, Action.ANY_STRING, State.NUMBER_INPUT, this::handleDescriptionInput)
-                .addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT, this::handlePhoneNumberInput)
-                .addTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_TRUE, State.FINISH, this::handleIdGenerationNeededInput)
-                .addTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_FALSE, State.FINISH, this::createClient);
+    public String getCommand() {
+        return "Добавить клиента";
     }
 
-    private List<PartialBotApiMethod<?>> handleCreateClientCommand(Update update) {
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите имя");
+    @Override
+    protected void initTransitions() {
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.NAME_INPUT,
+                this::processNone, this::renderAskName);
+        addTransition(State.NAME_INPUT, Action.ANY_STRING, State.PRICE_INPUT,
+                (ctx) -> ctx.getMemory().setName(ctx.getUpdate().getMessage().getText()),
+                (ctx) -> renderPlain(ctx, "Введите стоимость за час"));
+        addTransition(State.PRICE_INPUT, Action.ANY_STRING, State.DESCRIPTION_INPUT,
+                (ctx) -> ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText())),
+                (ctx) -> renderPlain(ctx, "Введите описание"));
+        addTransition(State.DESCRIPTION_INPUT, Action.ANY_STRING, State.NUMBER_INPUT,
+                (ctx) -> ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText()),
+                (ctx) -> renderPlain(ctx, "Введите номер телефона"));
+        addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT,
+                (ctx) -> ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText()),
+                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(),
+                        "Включить генерацию нового имени, если клиент с таким именем уже существует?"));
+
+        addTerminalTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_TRUE, State.FINISH,
+                (ctx) -> {
+                    ctx.getMemory().setIdGenerationNeeded(getCallbackBoolean(ctx));
+                    processCreateClient(ctx);
+                }, this::renderCreateResult);
+        addTerminalTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_FALSE, State.FINISH,
+                (ctx) -> {
+                    ctx.getMemory().setIdGenerationNeeded(Boolean.FALSE);
+                    processCreateClient(ctx);
+                }, this::renderCreateResult);
     }
 
-    private List<PartialBotApiMethod<?>> handleNameInput(Update update) {
-        getStateMachine(update).getMemory().setName(update.getMessage().getText());
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите стоимость за час");
+    private void processNone(StepContext<State, CreateClientRequest> ctx) {
+        // Первый шаг только задаёт вопрос, бизнес-операций и изменения памяти не требуется
     }
 
-    private List<PartialBotApiMethod<?>> handlePricePerHourInput(Update update) {
-        getStateMachine(update).getMemory().setPricePerHour(Integer.parseInt(update.getMessage().getText()));
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите описание");
+    private List<PartialBotApiMethod<?>> renderAskName(StepContext<State, CreateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите имя");
     }
 
-    private List<PartialBotApiMethod<?>> handleDescriptionInput(Update update) {
-        getStateMachine(update).getMemory().setDescription(update.getMessage().getText());
-        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите номер телефона");
+    private List<PartialBotApiMethod<?>> renderPlain(StepContext<State, CreateClientRequest> ctx, String text) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), text);
     }
 
-    private List<PartialBotApiMethod<?>> handlePhoneNumberInput(Update update) {
-        getStateMachine(update).getMemory().setPhone(update.getMessage().getText());
-        return getApproveKeyBoardMessage(update, "Включить генерацию нового имени, если клиент с таким именем уже существует?");
+    private void processCreateClient(StepContext<State, CreateClientRequest> ctx) {
+        long chatId = TelegramUpdateUtils.getChatId(ctx.getUpdate());
+        CreateClientResponse response = client.createClient(String.valueOf(chatId), ctx.getMemory());
+        ctx.setResult(response);
     }
 
-    private List<PartialBotApiMethod<?>> handleIdGenerationNeededInput(Update update) {
-        getStateMachine(update).getMemory().setIdGenerationNeeded(Boolean.valueOf(getButtonCallbackValue(update)));
-        return createClient(update);
-    }
-
-    private List<PartialBotApiMethod<?>> createClient(Update update) {
-        long chatId = TelegramUpdateUtils.getChatId(update);
-        CreateClientResponse response = client.createClient(
-                String.valueOf(TelegramUpdateUtils.getChatId(update)),
-                getStateMachine(update).getMemory()
-        );
-
+    private List<PartialBotApiMethod<?>> renderCreateResult(StepContext<State, CreateClientRequest> ctx) {
+        long chatId = TelegramUpdateUtils.getChatId(ctx.getUpdate());
+        CreateClientResponse response = (CreateClientResponse) ctx.getResult();
         if (response.getResponseCode() == HttpStatus.CONFLICT.value()) {
             return getPlainSendMessage(chatId, response.getErrorMessage());
         }
-
         return getPlainSendMessage(chatId, formatCreateClientResponse(response));
+    }
+
+    private boolean getCallbackBoolean(StepContext<State, CreateClientRequest> ctx) {
+        ButtonCallback callback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        return Boolean.parseBoolean(callback.getValue());
     }
 
     private String formatCreateClientResponse(CreateClientResponse response) {
@@ -96,12 +100,4 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
                 "Дата начала встреч: " + formatter.format(response.getStartDate()),
                 "Номер телефона: " + response.getPhone());
     }
-
-    private String getButtonCallbackValue(Update update) {
-        String telegramCallbackString = update.getCallbackQuery().getData();
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(telegramCallbackString);
-
-        return buttonCallback.getValue();
-    }
 }
-

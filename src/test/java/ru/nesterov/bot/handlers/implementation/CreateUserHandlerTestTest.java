@@ -123,6 +123,7 @@ public class CreateUserHandlerTestTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(String.valueOf(request.isCancelledCalendarEnabled()));
+        attachActiveSessionId(callback, callbackQuery);
         String callbackData = buttonCallbackService.getTelegramButtonCallbackString(callback);
         callbackQuery.setData(callbackData);
 
@@ -208,6 +209,7 @@ public class CreateUserHandlerTestTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(COMMAND);
         callback.setValue(String.valueOf(request.isCancelledCalendarEnabled()));
+        attachActiveSessionId(callback, callbackQuery);
         callbackQuery.setData(objectMapper.writeValueAsString(callback));
 
         update.setCallbackQuery(callbackQuery);
