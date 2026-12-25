@@ -111,6 +111,10 @@ public abstract class StatefulRegressionBaseTest extends RegisteredUserHandlerTe
         return rawCallback(buttonCallbackService.getTelegramButtonCallbackString(cb));
     }
 
+    protected Update callback(ButtonCallback callback) {
+        return rawCallback(buttonCallbackService.getTelegramButtonCallbackString(callback));
+    }
+
     protected Update callback(String callbackData) {
         return rawCallback(callbackData);
     }

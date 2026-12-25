@@ -11,34 +11,28 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import ru.nesterov.bot.config.BotProperties;
 import ru.nesterov.bot.handlers.abstractions.CommandHandler;
-import ru.nesterov.bot.handlers.implementation.invocable.UpdateUserControlButtonsHandler;
 import ru.nesterov.bot.handlers.service.HandlersService;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 
 @Service
 @Slf4j
 public class RevenueAnalyzerBot extends TelegramLongPollingBot {
     private final HandlersService handlersService;
     private final BotProperties botProperties;
-    private final ExecutorService executorService;
     private final KeyboardUpdateService keyboardUpdateService;
     private final ChatSerialExecutor chatSerialExecutor;
 
 
     public RevenueAnalyzerBot(BotProperties botProperties, HandlersService handlersService,
-                              ExecutorService executorService,
-                              UpdateUserControlButtonsHandler updateUserControlButtonsHandler,
                               KeyboardUpdateService keyboardUpdateService,
                               ChatSerialExecutor chatSerialExecutor) {
         super(botProperties.getApiToken());
 
         this.handlersService = handlersService;
         this.botProperties = botProperties;
-        this.executorService = executorService;
         this.chatSerialExecutor = chatSerialExecutor;
         this.keyboardUpdateService = keyboardUpdateService;
     }
