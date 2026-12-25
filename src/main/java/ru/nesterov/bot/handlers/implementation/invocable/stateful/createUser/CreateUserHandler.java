@@ -28,19 +28,30 @@ public class CreateUserHandler extends StatefulCommandHandler<State, CreateUserR
         addTransition(State.MAIN_CALENDAR_INPUT, Action.ANY_STRING, State.CANCELLED_CALENDAR_ENABLED_QUESTION,
                 this::processMainCalendar, this::renderCancelledCalendarQuestion);
         addTransition(State.CANCELLED_CALENDAR_ENABLED_QUESTION, Action.CALLBACK_TRUE, State.CANCELLED_CALENDAR_ID_INPUT,
-                (ctx) -> ctx.getMemory().setCancelledCalendarEnabled(true),
-                (ctx) -> getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
-                        "Введите ID календаря с отмененными мероприятиями:"));
+                this::processCancelledCalendarEnabled, this::renderAskCancelledCalendarId);
         addTerminalTransition(State.CANCELLED_CALENDAR_ENABLED_QUESTION, Action.CALLBACK_FALSE, State.FINISH,
-                (ctx) -> {
-                    ctx.getMemory().setCancelledCalendarEnabled(false);
-                    processRegisterUser(ctx);
-                }, this::renderRegisterResult);
+                this::processCancelledCalendarDisabled, this::renderRegisterResult);
         addTerminalTransition(State.CANCELLED_CALENDAR_ID_INPUT, Action.ANY_STRING, State.FINISH,
-                (ctx) -> {
-                    ctx.getMemory().setCancelledCalendarId(ctx.getUpdate().getMessage().getText());
-                    processRegisterUser(ctx);
-                }, this::renderRegisterResult);
+                this::processCancelledCalendarId, this::renderRegisterResult);
+    }
+
+    private void processCancelledCalendarEnabled(StepContext<State, CreateUserRequest> ctx) {
+        ctx.getMemory().setCancelledCalendarEnabled(true);
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskCancelledCalendarId(StepContext<State, CreateUserRequest> ctx) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                "Введите ID календаря с отмененными мероприятиями:");
+    }
+
+    private void processCancelledCalendarDisabled(StepContext<State, CreateUserRequest> ctx) {
+        ctx.getMemory().setCancelledCalendarEnabled(false);
+        processRegisterUser(ctx);
+    }
+
+    private void processCancelledCalendarId(StepContext<State, CreateUserRequest> ctx) {
+        ctx.getMemory().setCancelledCalendarId(ctx.getUpdate().getMessage().getText());
+        processRegisterUser(ctx);
     }
 
     @Override

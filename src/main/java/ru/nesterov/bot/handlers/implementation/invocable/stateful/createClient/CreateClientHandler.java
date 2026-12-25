@@ -30,36 +30,63 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
 
     @Override
     protected void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.NAME_INPUT,
-                this::processNone, this::renderAskName);
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.NAME_INPUT, this::renderAskName);
         addTransition(State.NAME_INPUT, Action.ANY_STRING, State.PRICE_INPUT,
-                (ctx) -> ctx.getMemory().setName(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> renderPlain(ctx, "Введите стоимость за час"));
+                this::processName, this::renderAskPrice);
         addTransition(State.PRICE_INPUT, Action.ANY_STRING, State.DESCRIPTION_INPUT,
-                (ctx) -> ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText())),
-                (ctx) -> renderPlain(ctx, "Введите описание"));
+                this::processPrice, this::renderAskDescription);
         addTransition(State.DESCRIPTION_INPUT, Action.ANY_STRING, State.NUMBER_INPUT,
-                (ctx) -> ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> renderPlain(ctx, "Введите номер телефона"));
+                this::processDescription, this::renderAskPhone);
         addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT,
-                (ctx) -> ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(),
-                        "Включить генерацию нового имени, если клиент с таким именем уже существует?"));
+                this::processPhone, this::renderAskIdGeneration);
 
         addTerminalTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_TRUE, State.FINISH,
-                (ctx) -> {
-                    ctx.getMemory().setIdGenerationNeeded(getCallbackBoolean(ctx));
-                    processCreateClient(ctx);
-                }, this::renderCreateResult);
+                this::processIdGenerationEnabled, this::renderCreateResult);
         addTerminalTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_FALSE, State.FINISH,
-                (ctx) -> {
-                    ctx.getMemory().setIdGenerationNeeded(Boolean.FALSE);
-                    processCreateClient(ctx);
-                }, this::renderCreateResult);
+                this::processIdGenerationDisabled, this::renderCreateResult);
     }
 
-    private void processNone(StepContext<State, CreateClientRequest> ctx) {
-        // Первый шаг только задаёт вопрос, бизнес-операций и изменения памяти не требуется
+    private void processName(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setName(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskPrice(StepContext<State, CreateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите стоимость за час");
+    }
+
+    private void processPrice(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText()));
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskDescription(StepContext<State, CreateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите описание");
+    }
+
+    private void processDescription(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskPhone(StepContext<State, CreateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите номер телефона");
+    }
+
+    private void processPhone(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskIdGeneration(StepContext<State, CreateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(),
+                "Включить генерацию нового имени, если клиент с таким именем уже существует?");
+    }
+
+    private void processIdGenerationEnabled(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setIdGenerationNeeded(getCallbackBoolean(ctx));
+        processCreateClient(ctx);
+    }
+
+    private void processIdGenerationDisabled(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setIdGenerationNeeded(Boolean.FALSE);
+        processCreateClient(ctx);
     }
 
     private List<PartialBotApiMethod<?>> renderAskName(StepContext<State, CreateClientRequest> ctx) {

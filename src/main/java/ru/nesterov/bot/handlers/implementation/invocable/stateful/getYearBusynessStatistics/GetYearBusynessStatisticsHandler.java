@@ -22,10 +22,13 @@ public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<Sta
 
     @Override
     protected void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_YEAR_INPUT,
-                (ctx) -> getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите год для расчета занятости"));
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_YEAR_INPUT, this::renderAskYear);
         addTerminalTransition(State.WAITING_YEAR_INPUT, Action.ANY_STRING, State.FINISH,
                 this::processYear, this::renderYearStatistics);
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskYear(StepContext<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> ctx) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите год для расчета занятости");
     }
 
     private void processYear(StepContext<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> ctx) {

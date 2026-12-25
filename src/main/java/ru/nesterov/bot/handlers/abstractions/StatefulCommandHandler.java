@@ -41,17 +41,59 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
 
     private volatile boolean transitionsInitialized = false;
 
+    /**
+     * @param initialState начальное состояние диалога, в котором пользователь вводит данные на первом шаге
+     * @param memoryType   класс объекта памяти диалога, в котором хранятся данные между шагами
+     */
     public StatefulCommandHandler(STATE initialState, Class<MEMORY> memoryType) {
         this.initialState = initialState;
         this.memoryType = memoryType;
         this.stateMachine = new StateMachine<>(initialState);
-        // initTransitions() намеренно НЕ вызывается из конструктора базового класса:
-        // зависимости наследника на этом этапе ещё могут быть не готовы.
     }
 
+    /**
+     * Регистрирует переходы диалога через {@link #addTransition} и {@link #addTerminalTransition}.
+     * Вызывается один раз автоматически перед первым использованием обработчика.
+     */
     protected abstract void initTransitions();
 
-    public void ensureTransitionsInitialized() {
+    /**
+     * Обычный переход: обновляет память/контекст через processor и отрисовывает ответ через renderer,
+     * сессия пользователя сохраняется для следующего шага.
+     */
+    protected void addTransition(STATE from, Action action, STATE to,
+                                 TransitionProcessor<STATE, MEMORY> processor,
+                                 TransitionRenderer<STATE, MEMORY> renderer) {
+        stateMachine.addTransition(from, action, to, processor, renderer, false);
+    }
+
+    /**
+     * Обычный переход без изменения памяти: сразу отрисовывает ответ через renderer, сессия сохраняется.
+     */
+    protected void addTransition(STATE from, Action action, STATE to,
+                                 TransitionRenderer<STATE, MEMORY> renderer) {
+        stateMachine.addTransition(from, action, to, null, renderer, false);
+    }
+
+    /**
+     * Завершающий переход с renderer: показывает финальный ответ и сразу завершает сессию.
+     */
+    protected void addTerminalTransition(STATE from, Action action, STATE to,
+                                         TransitionRenderer<STATE, MEMORY> renderer) {
+        stateMachine.addTransition(from, action, to, null, renderer, true);
+    }
+
+    /**
+     * Завершающий переход с processor и renderer: выполняет финальную операцию (например, вызов backend),
+     * показывает результат и завершает сессию. При ошибке сессия также сбрасывается.
+     */
+    protected void addTerminalTransition(STATE from, Action action, STATE to,
+                                         TransitionProcessor<STATE, MEMORY> processor,
+                                         TransitionRenderer<STATE, MEMORY> renderer) {
+        stateMachine.addTransition(from, action, to, processor, renderer, true);
+    }
+
+    private void ensureTransitionsInitialized() {
         if (!transitionsInitialized) {
             synchronized (this) {
                 if (!transitionsInitialized) {
@@ -60,28 +102,6 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
                 }
             }
         }
-    }
-
-    protected void addTransition(STATE from, Action action, STATE to,
-                                 TransitionProcessor<STATE, MEMORY> processor,
-                                 TransitionRenderer<STATE, MEMORY> renderer) {
-        stateMachine.addTransition(from, action, to, processor, renderer, false);
-    }
-
-    protected void addTransition(STATE from, Action action, STATE to,
-                                 TransitionRenderer<STATE, MEMORY> renderer) {
-        stateMachine.addTransition(from, action, to, null, renderer, false);
-    }
-
-    protected void addTerminalTransition(STATE from, Action action, STATE to,
-                                         TransitionRenderer<STATE, MEMORY> renderer) {
-        stateMachine.addTransition(from, action, to, null, renderer, true);
-    }
-
-    protected void addTerminalTransition(STATE from, Action action, STATE to,
-                                         TransitionProcessor<STATE, MEMORY> processor,
-                                         TransitionRenderer<STATE, MEMORY> renderer) {
-        stateMachine.addTransition(from, action, to, processor, renderer, true);
     }
 
     public STATE getInitialState() {
@@ -101,7 +121,6 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
         return stateMachine;
     }
 
-    /** Оставлено как единая точка сброса сессии конкретного чата (делегирует StatefulSessionService). */
     public void resetState(long chatId) {
         sessionService.reset(chatId);
     }
@@ -116,8 +135,6 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
             StatefulSession<STATE, MEMORY> active = typedSession(sessionService.getSession(chatId).orElse(null));
             ButtonCallback callback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
 
-            // Callback принимается только при активной сессии именно этого обработчика,
-            // совпадении команды и sessionId.
             if (active == null || active.getHandler() != this
                     || !getCommand().equals(callback.getCommand())
                     || !Objects.equals(active.getSessionId(), callback.getSessionId())) {
@@ -173,11 +190,6 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
             sessionService.removeSession(chatId);
             return getPlainSendMessage(chatId, GENERIC_ERROR_MESSAGE);
         }
-    }
-
-    @Override
-    public boolean isApplicable(Update update) {
-        return super.isApplicable(update);
     }
 
     @SuppressWarnings("unchecked")

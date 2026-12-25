@@ -22,15 +22,25 @@ public class MakeEventsBackupHandler extends StatefulCommandHandler<State, ru.ne
 
     @Override
     protected void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_FOR_CONFIRMATION,
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Выполнить резервное копирование событий?"));
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.WAITING_FOR_CONFIRMATION, this::renderApproveBackup);
         addTerminalTransition(State.WAITING_FOR_CONFIRMATION, Action.CALLBACK_TRUE, State.FINISH,
-                (ctx) -> ctx.setResult(client.makeEventsBackup(TelegramUpdateUtils.getChatId(ctx.getUpdate()))),
-                this::renderBackupResult);
+                this::processBackup, this::renderBackupResult);
         addTerminalTransition(State.WAITING_FOR_CONFIRMATION, Action.CALLBACK_FALSE, State.FINISH,
-                (ctx) -> editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
-                        TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
-                        "Вы отказались от выполнения резервного копирования событий", null));
+                this::renderBackupCancelled);
+    }
+
+    private List<PartialBotApiMethod<?>> renderApproveBackup(StepContext<State, ru.nesterov.bot.dto.MakeEventsBackupRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Выполнить резервное копирование событий?");
+    }
+
+    private void processBackup(StepContext<State, ru.nesterov.bot.dto.MakeEventsBackupRequest> ctx) {
+        ctx.setResult(client.makeEventsBackup(TelegramUpdateUtils.getChatId(ctx.getUpdate())));
+    }
+
+    private List<PartialBotApiMethod<?>> renderBackupCancelled(StepContext<State, ru.nesterov.bot.dto.MakeEventsBackupRequest> ctx) {
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                "Вы отказались от выполнения резервного копирования событий", null);
     }
 
     private List<PartialBotApiMethod<?>> renderBackupResult(StepContext<State, ru.nesterov.bot.dto.MakeEventsBackupRequest> ctx) {

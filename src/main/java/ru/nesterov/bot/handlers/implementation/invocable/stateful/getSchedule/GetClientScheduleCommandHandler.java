@@ -30,22 +30,14 @@ public class GetClientScheduleCommandHandler extends StatefulCommandHandler<Stat
     }
 
     @Override
-    public void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT,
-                (ctx) -> getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, для которого хотите получить расписание:"));
+    protected void initTransitions() {
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::renderSelectClient);
 
         addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.SELECT_FIRST_DATE,
-                (ctx) -> {
-                    if (ctx.getMemory().getClientName() == null) {
-                        ctx.getMemory().setClientName(callbackValue(ctx));
-                    }
-                    ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
-                },
-                (ctx) -> renderCalendar(ctx, ENTER_FIRST_DATE, ctx.getMemory().getDisplayedMonth()));
+                this::processClientAndMonth, this::renderFirstDateCalendar);
 
         addTransition(State.SELECT_FIRST_DATE, Action.CALLBACK_DATE, State.SELECT_SECOND_DATE,
-                (ctx) -> ctx.getMemory().setFirstDate(LocalDate.parse(callbackValue(ctx))),
-                (ctx) -> renderCalendar(ctx, ENTER_SECOND_DATE, ctx.getMemory().getFirstDate()));
+                this::processFirstDate, this::renderSecondDateCalendar);
 
         addCalendarNavigation(State.SELECT_FIRST_DATE);
         addCalendarNavigation(State.SELECT_SECOND_DATE);
@@ -54,16 +46,45 @@ public class GetClientScheduleCommandHandler extends StatefulCommandHandler<Stat
                 this::processSchedule, this::renderSchedule);
     }
 
+    private List<PartialBotApiMethod<?>> renderSelectClient(StepContext<State, GetClientScheduleRequest> ctx) {
+        return getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, для которого хотите получить расписание:");
+    }
+
+    private void processClientAndMonth(StepContext<State, GetClientScheduleRequest> ctx) {
+        if (ctx.getMemory().getClientName() == null) {
+            ctx.getMemory().setClientName(callbackValue(ctx));
+        }
+        ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
+    }
+
+    private List<PartialBotApiMethod<?>> renderFirstDateCalendar(StepContext<State, GetClientScheduleRequest> ctx) {
+        return renderCalendar(ctx, ENTER_FIRST_DATE, ctx.getMemory().getDisplayedMonth());
+    }
+
+    private void processFirstDate(StepContext<State, GetClientScheduleRequest> ctx) {
+        ctx.getMemory().setFirstDate(LocalDate.parse(callbackValue(ctx)));
+    }
+
+    private List<PartialBotApiMethod<?>> renderSecondDateCalendar(StepContext<State, GetClientScheduleRequest> ctx) {
+        return renderCalendar(ctx, ENTER_SECOND_DATE, ctx.getMemory().getFirstDate());
+    }
+
     private void addCalendarNavigation(State state) {
-        addTransition(state, Action.CALLBACK_PREV, state,
-                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().minusMonths(1)),
-                this::renderMonthSwitch);
-        addTransition(state, Action.CALLBACK_NEXT, state,
-                (ctx) -> ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().plusMonths(1)),
-                this::renderMonthSwitch);
-        addTransition(state, Action.CALLBACK_TODAY, state,
-                (ctx) -> ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1)),
-                this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_PREV, state, this::processPrevMonth, this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_NEXT, state, this::processNextMonth, this::renderMonthSwitch);
+        addTransition(state, Action.CALLBACK_TODAY, state, this::processCurrentMonth, this::renderMonthSwitch);
+    }
+
+    private void processPrevMonth(StepContext<State, GetClientScheduleRequest> ctx) {
+        ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().minusMonths(1));
+    }
+
+    private void processNextMonth(StepContext<State, GetClientScheduleRequest> ctx) {
+        ctx.getMemory().setDisplayedMonth(ctx.getMemory().getDisplayedMonth().plusMonths(1));
+    }
+
+    private void processCurrentMonth(StepContext<State, GetClientScheduleRequest> ctx) {
+        ctx.getMemory().setDisplayedMonth(LocalDate.now().withDayOfMonth(1));
     }
 
     private void processSchedule(StepContext<State, GetClientScheduleRequest> ctx) {

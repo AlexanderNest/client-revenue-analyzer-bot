@@ -73,7 +73,21 @@ public class HandlersService {
     @PostConstruct
     private void logHandlersInfo() {
         log.info("Зарегистрировано обработчиков: {}", commandHandlers.size());
-        log.info("Stateful обработчиков: {}", statefulCommandHandlers.size());
+
+        log.info("Обработчики с высоким приоритетом (HIGHEST):");
+        logHandlerList(highestPriorityCommandHandlers);
+
+        log.info("Обработчики с нормальным приоритетом (NORMAL):");
+        logHandlerList(normalPriorityCommandHandlers);
+
+        log.info("Обработчики с низким приоритетом (LOWEST):");
+        logHandlerList(lowestPriorityCommandHandlers);
+
+        log.info("Stateful обработчики:");
+        logHandlerList(statefulCommandHandlers);
+
+        log.info("Invocable обработчики:");
+        logHandlerList(invocableCommandHandlers);
     }
 
     @Nullable
@@ -85,7 +99,6 @@ public class HandlersService {
         long chatId = TelegramUpdateUtils.getChatId(update);
 
         if (isCommandUpdate(update)) {
-            // Ввод новой команды (включая /cancel) отменяет текущий сценарий этого чата
             sessionService.reset(chatId);
             return selectByPriority(update);
         }
@@ -97,8 +110,6 @@ public class HandlersService {
 
             if (update.getCallbackQuery() != null) {
                 ButtonCallback callback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-                // Callback с sessionId или callback команды активного сценария проверяется сессией.
-                // Обычные не-stateful callback-кнопки (без sessionId и с другой командой) идут прежним путём.
                 if (callback.getSessionId() != null || activeHandler.getCommand().equals(callback.getCommand())) {
                     return activeHandler;
                 }
@@ -144,4 +155,23 @@ public class HandlersService {
                 && invocableCommandHandlers.stream().anyMatch(handler -> handler.getCommand().equals(text));
     }
 
+    private void logHandlerList(List<? extends CommandHandler> handlers) {
+        if (handlers.isEmpty()) {
+            log.info("  - Нет обработчиков");
+            return;
+        }
+
+        for (CommandHandler handler : handlers) {
+            String name = handler.getClass().getSimpleName();
+            String command = "";
+            if (handler instanceof InvocableCommandHandler invocableHandler) {
+                command = " (" + invocableHandler.getCommand() + ")";
+            }
+            log.info("  - {}{}{}", name, command, isStateful(handler) ? " [stateful]" : "");
+        }
+    }
+
+    private boolean isStateful(CommandHandler handler) {
+        return handler instanceof StatefulCommandHandler;
+    }
 }

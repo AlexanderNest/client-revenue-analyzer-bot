@@ -29,46 +29,110 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
                 this::renderSelectClient);
 
         addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.APPROVE_NAME_CHANGE,
-                (ctx) -> ctx.getMemory().setClientName(callbackValue(ctx)),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить имя клиента?"));
+                this::processClientName, this::renderApproveNameChange);
 
         addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PRICE_CHANGE,
-                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?"));
+                this::renderEditApprovePriceChange);
         addTransition(State.APPROVE_NAME_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_NAME,
-                (ctx) -> renderPlain(ctx, "Введите новое имя:"));
+                this::renderAskNewName);
         addTransition(State.CHANGE_NAME, Action.ANY_STRING, State.APPROVE_PRICE_CHANGE,
-                (ctx) -> ctx.getMemory().setNewName(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?"));
+                this::processNewName, this::renderApprovePriceChange);
 
         addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_DESCRIPTION_CHANGE,
-                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить описание клиента?"));
+                this::renderEditApproveDescriptionChange);
         addTransition(State.APPROVE_PRICE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PRICE,
-                (ctx) -> renderPlain(ctx, "Введите новую стоимость клиента за час: "));
+                this::renderAskNewPrice);
         addTransition(State.CHANGE_PRICE, Action.ANY_STRING, State.APPROVE_DESCRIPTION_CHANGE,
-                (ctx) -> ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText())),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить описание клиента?"));
+                this::processPricePerHour, this::renderApproveDescriptionChange);
 
         addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_PHONE_CHANGE,
-                (ctx) -> editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?"));
+                this::renderEditApprovePhoneChange);
         addTransition(State.APPROVE_DESCRIPTION_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_DESCRIPTION,
-                (ctx) -> renderPlain(ctx, "Введите новое описание клиента: "));
+                this::renderAskNewDescription);
         addTransition(State.CHANGE_DESCRIPTION, Action.ANY_STRING, State.APPROVE_PHONE_CHANGE,
-                (ctx) -> ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?"));
+                this::processDescription, this::renderApprovePhoneChange);
 
         addTerminalTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.FINISH,
-                this::processUpdateClient,
-                (ctx) -> editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
-                        TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
-                        formatUpdateClients((UpdateClientResponse) ctx.getResult()), null));
+                this::processUpdateClient, this::renderUpdatedClientEdit);
         addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PHONE,
-                (ctx) -> renderPlain(ctx, "Введите новый номер телефона: "));
+                this::renderAskNewPhone);
         addTerminalTransition(State.CHANGE_PHONE, Action.ANY_STRING, State.FINISH,
-                (ctx) -> {
-                    ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
-                    processUpdateClient(ctx);
-                },
-                (ctx) -> renderPlain(ctx, formatUpdateClients((UpdateClientResponse) ctx.getResult())));
+                this::processPhoneAndUpdateClient, this::renderUpdatedClientPlain);
+    }
+
+    private void processClientName(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setClientName(callbackValue(ctx));
+    }
+
+    private List<PartialBotApiMethod<?>> renderApproveNameChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить имя клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderEditApprovePriceChange(StepContext<State, UpdateClientRequest> ctx) {
+        return editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewName(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новое имя:");
+    }
+
+    private void processNewName(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setNewName(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderApprovePriceChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить стоимость за час клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderEditApproveDescriptionChange(StepContext<State, UpdateClientRequest> ctx) {
+        return editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить описание клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewPrice(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новую стоимость клиента за час: ");
+    }
+
+    private void processPricePerHour(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setPricePerHour(Integer.parseInt(ctx.getUpdate().getMessage().getText()));
+    }
+
+    private List<PartialBotApiMethod<?>> renderApproveDescriptionChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить описание клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderEditApprovePhoneChange(StepContext<State, UpdateClientRequest> ctx) {
+        return editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewDescription(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новое описание клиента: ");
+    }
+
+    private void processDescription(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setDescription(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderApprovePhoneChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить номер телефона клиента?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderUpdatedClientEdit(StepContext<State, UpdateClientRequest> ctx) {
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                formatUpdateClients((UpdateClientResponse) ctx.getResult()), null);
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewPhone(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новый номер телефона: ");
+    }
+
+    private void processPhoneAndUpdateClient(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
+        processUpdateClient(ctx);
+    }
+
+    private List<PartialBotApiMethod<?>> renderUpdatedClientPlain(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, formatUpdateClients((UpdateClientResponse) ctx.getResult()));
     }
 
     private List<PartialBotApiMethod<?>> renderSelectClient(StepContext<State, UpdateClientRequest> ctx) {

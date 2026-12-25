@@ -34,18 +34,32 @@ public class SendMessageToUsersHandler extends StatefulCommandHandler<State, Sen
 
     @Override
     protected void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.TEXT_INPUT,
-                (ctx) -> getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите текст рассылки"));
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.TEXT_INPUT, this::renderAskText);
 
         addTransition(State.TEXT_INPUT, Action.ANY_STRING, State.WAITING_FOR_CONFIRMATION,
-                (ctx) -> ctx.getMemory().setMessage(ctx.getUpdate().getMessage().getText()),
-                (ctx) -> getApproveKeyBoardMessage(ctx.getUpdate(), "Редактировать сообщение?"));
+                this::processMessage, this::renderApproveEdit);
 
         addTransition(State.WAITING_FOR_CONFIRMATION, Action.CALLBACK_TRUE, State.TEXT_INPUT,
-                (ctx) -> getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите исправленный текст рассылки"));
+                this::renderAskCorrectedText);
 
         addTerminalTransition(State.WAITING_FOR_CONFIRMATION, Action.CALLBACK_FALSE, State.FINISH,
                 this::processFetchRecipients, this::renderBroadcastMessages);
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskText(StepContext<State, SendMessageToUserRequest> ctx) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите текст рассылки");
+    }
+
+    private void processMessage(StepContext<State, SendMessageToUserRequest> ctx) {
+        ctx.getMemory().setMessage(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderApproveEdit(StepContext<State, SendMessageToUserRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Редактировать сообщение?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskCorrectedText(StepContext<State, SendMessageToUserRequest> ctx) {
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Введите исправленный текст рассылки");
     }
 
     private void processFetchRecipients(StepContext<State, SendMessageToUserRequest> ctx) {

@@ -23,10 +23,13 @@ public class GetClientStatisticHandler extends StatefulCommandHandler<State, NoM
 
     @Override
     protected void initTransitions() {
-        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT,
-                (ctx) -> getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, чью статистику хотите узнать:"));
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::renderSelectClient);
         addTerminalTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.FINISH,
                 this::processClientStatistic, this::renderClientStatistic);
+    }
+
+    private List<PartialBotApiMethod<?>> renderSelectClient(StepContext<State, NoMemory> ctx) {
+        return getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, чью статистику хотите узнать:");
     }
 
     private void processClientStatistic(StepContext<State, NoMemory> ctx) {
