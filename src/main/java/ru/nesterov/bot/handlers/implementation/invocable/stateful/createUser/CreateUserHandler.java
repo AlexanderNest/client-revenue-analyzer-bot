@@ -13,10 +13,10 @@ import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.util.List;
 
-@Slf4j
 /**
  * Процесс создания нового клиента для зарегистрированного пользователя
  */
+@Slf4j
 @Component
 public class CreateUserHandler extends StatefulCommandHandler<State, CreateUserRequest> {
 

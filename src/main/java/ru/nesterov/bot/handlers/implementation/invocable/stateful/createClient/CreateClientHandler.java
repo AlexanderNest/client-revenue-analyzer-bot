@@ -15,10 +15,10 @@ import ru.nesterov.bot.utils.TelegramUpdateUtils;
 import java.text.SimpleDateFormat;
 import java.util.List;
 
-@Slf4j
 /**
  * Процесс регистрации нового пользователя
  */
+@Slf4j
 @Component
 public class CreateClientHandler extends StatefulCommandHandler<State, CreateClientRequest> {
 
