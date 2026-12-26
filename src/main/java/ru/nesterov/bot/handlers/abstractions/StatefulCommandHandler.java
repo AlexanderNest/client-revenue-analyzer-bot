@@ -134,13 +134,18 @@ public abstract class StatefulCommandHandler<STATE extends Enum<STATE>, MEMORY> 
         if (update.getCallbackQuery() != null) {
             StatefulSession<STATE, MEMORY> active = typedSession(sessionService.getSession(chatId).orElse(null));
             ButtonCallback callback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
+            boolean isLaunchCallback = callback.getSessionId() == null && getCommand().equals(callback.getValue());
 
-            if (active == null || active.getHandler() != this
-                    || !getCommand().equals(callback.getCommand())
-                    || !Objects.equals(active.getSessionId(), callback.getSessionId())) {
-                return List.of(getCallbackQuery(update, STALE_CALLBACK_MESSAGE));
+            if (isLaunchCallback) {
+                session = sessionService.createSession(chatId, this);
+            } else {
+                if (active == null || active.getHandler() != this
+                        || !getCommand().equals(callback.getCommand())
+                        || !Objects.equals(active.getSessionId(), callback.getSessionId())) {
+                    return List.of(getCallbackQuery(update, STALE_CALLBACK_MESSAGE));
+                }
+                session = active;
             }
-            session = active;
         } else {
             String text = update.getMessage() != null ? update.getMessage().getText() : null;
             StatefulSession<?, ?> existing = sessionService.getSession(chatId).orElse(null);
