@@ -105,8 +105,7 @@ public class HandlersService {
 
         Optional<StatefulSession<?, ?>> activeSession = sessionService.getSession(chatId);
         if (activeSession.isPresent()) {
-            StatefulCommandHandler<?, ?> activeHandler =
-                    (StatefulCommandHandler<?, ?>) activeSession.get().getHandler();
+            StatefulCommandHandler<?, ?> activeHandler = activeSession.get().getHandler();
 
             if (update.getCallbackQuery() != null) {
                 ButtonCallback callback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
