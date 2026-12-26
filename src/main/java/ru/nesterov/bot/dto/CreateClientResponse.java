@@ -20,6 +20,7 @@ public class CreateClientResponse {
     private boolean active;
     private Date startDate;
     private String phone;
+    private String acquisitionSource;
     private int responseCode;
     private String errorMessage;
 }

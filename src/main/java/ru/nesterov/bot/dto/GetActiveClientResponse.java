@@ -9,4 +9,5 @@ public class GetActiveClientResponse {
     private int pricePerHour;
     private String description;
     private boolean active;
+    private String acquisitionSource;
 }

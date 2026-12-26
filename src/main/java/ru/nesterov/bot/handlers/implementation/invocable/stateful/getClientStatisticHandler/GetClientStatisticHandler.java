@@ -80,6 +80,7 @@ public class GetClientStatisticHandler extends StatefulCommandHandler<State, NoM
                 String.format("%s %s", "Имя:", response.getName()) + "\n" +
                 String.format("%s %s", "ID:", response.getId()) + "\n" +
                 String.format("%s %s", "Телефон:", response.getPhone()) + "\n" +
+                String.format("%s %s", "Источник:", response.getAcquisitionSource()) + "\n" +
                 "─────────────────────────────" + "\n" +
                 String.format("%s %s", "Описание:", response.getDescription()) + "\n" +
                 String.format("%s %s", "Начало обучения:", dateFormat.format(response.getStartDate())) + "\n" +

@@ -70,6 +70,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .phone("8916")
                 .startDate(new Date())
                 .description("description")
+                .acquisitionSource("Telegram")
                 .build();
 
         when(client.createClient(any(), any())).thenReturn(response);
@@ -104,6 +105,12 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
         assertEquals("Введите номер телефона", sendMessage.getText());
+
+        message.setText(request.getPhone());
+        update.setMessage(message);
+        botApiMethod = createClientHandler.handle(update);
+        sendMessage = (SendMessage) botApiMethod.get(0);
+        assertEquals("Введите источник", sendMessage.getText());
 
         message.setText(request.getPhone());
         update.setMessage(message);
@@ -146,7 +153,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 "Стоимость за час: 2000",
                 "Описание: description",
                 "Дата начала встреч: " + formatter.format(response.getStartDate()),
-                "Номер телефона: 8916"),
+                "Номер телефона: 8916",
+                "Источник: Telegram"),
         sendMessage.getText());
     }
 

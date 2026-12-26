@@ -16,12 +16,5 @@ public class CreateClientRequest {
     private String description;
     private Boolean idGenerationNeeded;
     private String phone;
-
-    public boolean isFilled() {
-        return name != null
-                && pricePerHour != null
-                && description != null
-                && idGenerationNeeded != null
-                && phone != null;
-    }
+    private String acquisitionSource;
 }

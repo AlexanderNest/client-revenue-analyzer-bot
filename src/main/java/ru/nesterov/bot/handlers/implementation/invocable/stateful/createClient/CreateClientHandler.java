@@ -38,7 +38,8 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
                 .addTransition(State.NAME_INPUT, Action.ANY_STRING, State.PRICE_INPUT, this::handleNameInput)
                 .addTransition(State.PRICE_INPUT, Action.ANY_STRING, State.DESCRIPTION_INPUT, this::handlePricePerHourInput)
                 .addTransition(State.DESCRIPTION_INPUT, Action.ANY_STRING, State.NUMBER_INPUT, this::handleDescriptionInput)
-                .addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT, this::handlePhoneNumberInput)
+                .addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.ACQUISITION_SOURCE_INPUT, this::handlePhoneNumberInput)
+                .addTransition(State.ACQUISITION_SOURCE_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT, this::handleAcquisitionSourceInput)
                 .addTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_TRUE, State.FINISH, this::handleIdGenerationNeededInput)
                 .addTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_FALSE, State.FINISH, this::createClient);
     }
@@ -61,9 +62,13 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
         getStateMachine(update).getMemory().setDescription(update.getMessage().getText());
         return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите номер телефона");
     }
-
     private List<PartialBotApiMethod<?>> handlePhoneNumberInput(Update update) {
         getStateMachine(update).getMemory().setPhone(update.getMessage().getText());
+        return getPlainSendMessage(TelegramUpdateUtils.getChatId(update), "Введите источник");
+    }
+
+    private List<PartialBotApiMethod<?>> handleAcquisitionSourceInput(Update update){
+        getStateMachine(update).getMemory().setAcquisitionSource(update.getMessage().getText());
         return getApproveKeyBoardMessage(update, "Включить генерацию нового имени, если клиент с таким именем уже существует?");
     }
 
@@ -94,7 +99,8 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
                 "Стоимость за час: " + response.getPricePerHour(),
                 "Описание: " + response.getDescription(),
                 "Дата начала встреч: " + formatter.format(response.getStartDate()),
-                "Номер телефона: " + response.getPhone());
+                "Номер телефона: " + response.getPhone(),
+                "Источник: " + response.getAcquisitionSource());
     }
 
     private String getButtonCallbackValue(Update update) {
