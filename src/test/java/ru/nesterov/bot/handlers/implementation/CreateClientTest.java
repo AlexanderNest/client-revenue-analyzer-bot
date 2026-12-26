@@ -28,6 +28,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
 @ContextConfiguration(classes = {
@@ -59,6 +60,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .name("Masha")
                 .pricePerHour(2000)
                 .phone("8916")
+                .acquisitionSource("Telegram")
                 .idGenerationNeeded(false)
                 .description("description")
                 .build();
@@ -73,7 +75,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .acquisitionSource("Telegram")
                 .build();
 
-        when(client.createClient(any(), any())).thenReturn(response);
+        when(client.createClient(any(), argThat(r -> "Telegram".equals(r.getAcquisitionSource()))))
+                .thenReturn(response);
 
         Message message = new Message();
         message.setText(COMMAND);
@@ -112,7 +115,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         sendMessage = (SendMessage) botApiMethod.get(0);
         assertEquals("Введите источник", sendMessage.getText());
 
-        message.setText(request.getPhone());
+        message.setText(request.getAcquisitionSource());
         update.setMessage(message);
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
@@ -148,14 +151,14 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
         assertEquals(String.join(System.lineSeparator(),
-                "Клиент успешно зарегистрирован!",
-                "Имя: Masha",
-                "Стоимость за час: 2000",
-                "Описание: description",
-                "Дата начала встреч: " + formatter.format(response.getStartDate()),
-                "Номер телефона: 8916",
-                "Источник: Telegram"),
-        sendMessage.getText());
+                        "Клиент успешно зарегистрирован!",
+                        "Имя: Masha",
+                        "Стоимость за час: 2000",
+                        "Описание: description",
+                        "Дата начала встреч: " + formatter.format(response.getStartDate()),
+                        "Номер телефона: 8916",
+                        "Источник: Telegram"),
+                sendMessage.getText());
     }
 
     @Test
@@ -170,6 +173,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .name("Dasha")
                 .pricePerHour(2000)
                 .phone("8916")
+                .acquisitionSource("Telegram")
                 .idGenerationNeeded(false)
                 .description("description")
                 .build();
@@ -179,7 +183,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .errorMessage("Клиент с таким именем уже существует")
                 .build();
 
-        when(client.createClient(any(), any())).thenReturn(response);
+        when(client.createClient(any(), argThat(r -> "Telegram".equals(r.getAcquisitionSource()))))
+                .thenReturn(response);
 
         Message message = new Message();
         message.setText(COMMAND);
@@ -213,6 +218,12 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         assertEquals("Введите номер телефона", sendMessage.getText());
 
         message.setText(request.getPhone());
+        update.setMessage(message);
+        botApiMethod = createClientHandler.handle(update);
+        sendMessage = (SendMessage) botApiMethod.get(0);
+        assertEquals("Введите источник", sendMessage.getText());
+
+        message.setText(request.getAcquisitionSource());
         update.setMessage(message);
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
@@ -264,6 +275,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .name("Sasha")
                 .pricePerHour(2000)
                 .phone("8913")
+                .acquisitionSource("Telegram")
                 .idGenerationNeeded(true)
                 .description("description")
                 .build();
@@ -273,7 +285,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .errorMessage("Номер телефона уже используется")
                 .build();
 
-        when(client.createClient(any(), any())).thenReturn(response);
+        when(client.createClient(any(), argThat(r -> "Telegram".equals(r.getAcquisitionSource()))))
+                .thenReturn(response);
 
         Message message = new Message();
         message.setText(COMMAND);
@@ -307,6 +320,12 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         assertEquals("Введите номер телефона", sendMessage.getText());
 
         message.setText(request.getPhone());
+        update.setMessage(message);
+        botApiMethod = createClientHandler.handle(update);
+        sendMessage = (SendMessage) botApiMethod.get(0);
+        assertEquals("Введите источник", sendMessage.getText());
+
+        message.setText(request.getAcquisitionSource());
         update.setMessage(message);
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
@@ -345,6 +364,7 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
 
         assertEquals("Номер телефона уже используется", sendMessage.getText());
     }
+
     @Test
     void handleCreateClientWithTheSameNameWithIdGeneration() {
         Chat chat = new Chat();
@@ -359,7 +379,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .name("Sasha")
                 .pricePerHour(2000)
                 .phone("8916")
-                .idGenerationNeeded(false)
+                .acquisitionSource("Telegram")
+                .idGenerationNeeded(true)
                 .description("description")
                 .build();
 
@@ -370,9 +391,11 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                 .phone("8916")
                 .startDate(new Date())
                 .description("description")
+                .acquisitionSource("Telegram")
                 .build();
 
-        when(client.createClient(any(), any())).thenReturn(response);
+        when(client.createClient(any(), argThat(r -> "Telegram".equals(r.getAcquisitionSource()))))
+                .thenReturn(response);
 
         Message message = new Message();
         message.setText(COMMAND);
@@ -406,6 +429,12 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
         assertEquals("Введите номер телефона", sendMessage.getText());
 
         message.setText(request.getPhone());
+        update.setMessage(message);
+        botApiMethod = createClientHandler.handle(update);
+        sendMessage = (SendMessage) botApiMethod.get(0);
+        assertEquals("Введите источник", sendMessage.getText());
+
+        message.setText(request.getAcquisitionSource());
         update.setMessage(message);
         botApiMethod = createClientHandler.handle(update);
         sendMessage = (SendMessage) botApiMethod.get(0);
@@ -447,7 +476,8 @@ public class CreateClientTest extends RegisteredUserHandlerTest {
                         "Стоимость за час: 2000",
                         "Описание: description",
                         "Дата начала встреч: " + formatter.format(response.getStartDate()),
-                        "Номер телефона: 8916"),
+                        "Номер телефона: 8916",
+                        "Источник: Telegram"),
                 sendMessage.getText());
     }
 }
