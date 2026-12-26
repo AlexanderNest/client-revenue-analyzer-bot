@@ -173,11 +173,11 @@ public class GetPdfReportHandlerTest extends RegisteredUserHandlerTest {
     }
 
     /**
-     * После отказа по некорректной дате обработчик остается на шаге выбора второй даты,
-     * поэтому пользователь может выбрать корректную дату без перезапуска команды.
+     * По разделу 4 плана ошибка валидации (UserFriendlyException) завершает сессию;
+     * пользователь запускает сценарий заново и успешно получает PDF.
      */
     @Test
-    void handleSecondDateAfterValidationErrorShouldStillAcceptCorrectDate() {
+    void handleSecondDateAfterValidationErrorShouldAllowRestartAndComplete() {
         when(client.getClientPdfReportInputStream(anyLong(), anyString(), any(), any()))
                 .thenReturn(new ByteArrayInputStream(new byte[]{1}));
 
@@ -186,6 +186,7 @@ public class GetPdfReportHandlerTest extends RegisteredUserHandlerTest {
 
         handler.handle(createUpdateWithCallbackQuery(String.valueOf(firstDate.minusDays(1))));
 
+        selectClientAndFirstDate(firstDate);
         LocalDate secondDate = firstDate.plusDays(2);
         List<PartialBotApiMethod<?>> result = handler.handle(createUpdateWithCallbackQuery(String.valueOf(secondDate)));
 
@@ -290,6 +291,7 @@ public class GetPdfReportHandlerTest extends RegisteredUserHandlerTest {
         ButtonCallback buttonCallback = new ButtonCallback();
         buttonCallback.setCommand(COMMAND);
         buttonCallback.setValue(callbackValue);
+        attachActiveSessionId(buttonCallback, callbackQuery);
         callbackQuery.setData(buttonCallbackService.getTelegramButtonCallbackString(buttonCallback));
 
         Update update = new Update();

@@ -31,6 +31,10 @@ public class GetUserInfoHandler extends InvocableCommandHandler {
             return getPlainSendMessage(chatId, "Пользователь не найден в системе.");
         }
 
+        String username = update.getCallbackQuery() != null
+                ? update.getCallbackQuery().getFrom().getUserName()
+                : update.getMessage().getFrom().getUserName();
+
         String message = String.format(
                 "Информация о пользователе:%n" +
                 "Telegram ID: %d%n" +
@@ -38,7 +42,7 @@ public class GetUserInfoHandler extends InvocableCommandHandler {
                 "Username: %s%n",
                 telegramUserId,
                 user.getUserId(),
-                update.getCallbackQuery().getFrom().getUserName()
+                username
         );
 
         return getPlainSendMessage(chatId, message);

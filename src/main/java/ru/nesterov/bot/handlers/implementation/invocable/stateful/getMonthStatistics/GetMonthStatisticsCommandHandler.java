@@ -1,17 +1,14 @@
 package ru.nesterov.bot.handlers.implementation.invocable.stateful.getMonthStatistics;
 
-import lombok.SneakyThrows;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
-import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import ru.nesterov.bot.dto.GetIncomeAnalysisForMonthResponse;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.statemachine.dto.Action;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.text.NumberFormat;
@@ -29,8 +26,7 @@ import java.util.Locale;
 public class GetMonthStatisticsCommandHandler extends StatefulCommandHandler<State, MonthRequest> {
 
     private static final Calendar CALENDAR = Calendar.getInstance();
-
-    private static final String markSymbol = "\u2B50";
+    private static final String MARK_SYMBOL = "⭐";
 
     public GetMonthStatisticsCommandHandler() {
         super(State.STARTED, MonthRequest.class);
@@ -38,15 +34,41 @@ public class GetMonthStatisticsCommandHandler extends StatefulCommandHandler<Sta
 
     @Override
     protected void initTransitions() {
-        stateMachineProvider.addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_MONTH, this::sendMonthKeyboard);
-        stateMachineProvider.addTransition(State.SELECT_MONTH, Action.ANY_CALLBACK_INPUT, State.FINISH, this::sendMonthStatistics);
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_MONTH, this::renderMonthKeyboard);
+        addTerminalTransition(State.SELECT_MONTH, Action.ANY_CALLBACK_INPUT, State.FINISH,
+                this::processMonthStatistics, this::renderMonthStatistics);
+    }
+
+    private List<PartialBotApiMethod<?>> renderMonthKeyboard(StepContext<State, MonthRequest> ctx) {
+        List<InlineKeyboardButton> buttons = new ArrayList<>();
+        for (Month month : Month.values()) {
+            buttons.add(buildButton(getLocalizedMonthAndMarkCurrent(month), month.name(), getCommand()));
+        }
+        InlineKeyboardMarkup keyboardMarkup = new InlineKeyboardMarkup();
+        keyboardMarkup.setKeyboard(splitList(buttons));
+        return getReplyKeyboard(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "Выберите месяц для анализа дохода:", keyboardMarkup);
+    }
+
+    private void processMonthStatistics(StepContext<State, MonthRequest> ctx) {
+        ButtonCallback callback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        ctx.getMemory().setMonth(callback.getValue());
+        long userId = ctx.getUpdate().getCallbackQuery().getFrom().getId();
+        ctx.setResult(client.getIncomeAnalysisForMonth(userId, callback.getValue()));
+    }
+
+    private List<PartialBotApiMethod<?>> renderMonthStatistics(StepContext<State, MonthRequest> ctx) {
+        return editMessage(
+                TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()),
+                formatIncomeReport((GetIncomeAnalysisForMonthResponse) ctx.getResult()),
+                null
+        );
     }
 
     private static String formatIncomeReport(GetIncomeAnalysisForMonthResponse response) {
         NumberFormat currencyFormat = NumberFormat.getNumberInstance(new Locale("ru", "RU"));
         currencyFormat.setMinimumFractionDigits(0);
         currencyFormat.setMaximumFractionDigits(0);
-
 
         return String.format(
                 "📊 *Анализ доходов за месяц*\n\n" +
@@ -65,50 +87,10 @@ public class GetMonthStatisticsCommandHandler extends StatefulCommandHandler<Sta
         );
     }
 
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> sendMonthStatistics(Update update) {
-        long userId = update.getCallbackQuery().getFrom().getId();
-        CallbackQuery callbackQuery = update.getCallbackQuery();
-        ButtonCallback callback = objectMapper.readValue(callbackQuery.getData(), ButtonCallback.class);
-
-        GetIncomeAnalysisForMonthResponse response = client.getIncomeAnalysisForMonth(userId, callback.getValue());
-
-        return editMessage(
-                callbackQuery.getMessage().getChatId(),
-                callbackQuery.getMessage().getMessageId(),
-                formatIncomeReport(response),
-                null
-        );
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> sendMonthKeyboard(Update update) {
-        SendMessage message = new SendMessage();
-        message.setChatId(String.valueOf(TelegramUpdateUtils.getChatId(update)));
-        message.setText("Выберите месяц для анализа дохода:");
-
-        List<InlineKeyboardButton> buttons = new ArrayList<>();
-        for (Month month : Month.values()) {
-            InlineKeyboardButton button = new InlineKeyboardButton();
-            button.setText(getLocalizedMonthAndMarkCurrent(month));
-            ButtonCallback callback = new ButtonCallback();
-            callback.setValue(month.name());
-            callback.setCommand(getCommand());
-            button.setCallbackData(objectMapper.writeValueAsString(callback));
-            buttons.add(button);
-        }
-
-        InlineKeyboardMarkup keyboardMarkup = new InlineKeyboardMarkup();
-        keyboardMarkup.setKeyboard(splitList(buttons));
-        message.setReplyMarkup(keyboardMarkup);
-
-        return List.of(message);
-    }
-
     private String getLocalizedMonthAndMarkCurrent(Month month) {
         final int monthNumber = CALENDAR.get(Calendar.MONTH) + 1;
         String localizedMonth = month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.of("ru"));
-        return month.getValue() == monthNumber ? markSymbol + " " + localizedMonth : localizedMonth;
+        return month.getValue() == monthNumber ? MARK_SYMBOL + " " + localizedMonth : localizedMonth;
     }
 
     private <T> List<List<T>> splitList(List<T> list) {

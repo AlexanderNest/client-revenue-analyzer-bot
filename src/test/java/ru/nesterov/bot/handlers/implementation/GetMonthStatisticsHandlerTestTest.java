@@ -49,6 +49,7 @@ class GetMonthStatisticsHandlerTestTest extends RegisteredUserHandlerTest {
         response.setPotentialIncome(23000);
 
         when(client.getIncomeAnalysisForMonth(anyLong(), any())).thenReturn(response);
+        handler.handle(createUpdateWithMessage(COMMAND));
 
         Chat chat = new Chat();
         chat.setId(1L);
@@ -65,6 +66,7 @@ class GetMonthStatisticsHandlerTestTest extends RegisteredUserHandlerTest {
         callback.setCommand(COMMAND);
         callback.setValue(MARK_SYMBOL + "august");
         callbackQuery.setMessage(message);
+        attachActiveSessionId(callback, callbackQuery);
         callbackQuery.setData(objectMapper.writeValueAsString(callback));
 
         User user = new User();
