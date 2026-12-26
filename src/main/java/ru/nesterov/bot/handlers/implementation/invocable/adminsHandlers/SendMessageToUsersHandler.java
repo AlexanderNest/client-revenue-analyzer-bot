@@ -14,10 +14,10 @@ import ru.nesterov.bot.utils.TelegramUpdateUtils;
 import java.util.ArrayList;
 import java.util.List;
 
-@Slf4j
 /**
  * Запуск рассылки админом
  */
+@Slf4j
 @Component
 public class SendMessageToUsersHandler extends StatefulCommandHandler<State, SendMessageToUserRequest> {
 
