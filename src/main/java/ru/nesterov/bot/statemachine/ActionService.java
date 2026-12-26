@@ -81,6 +81,9 @@ public class ActionService {
     private Action handleCallbackInput(String command, String callbackData, List<Action> expectedActions) {
         ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(callbackData);
         String value = buttonCallback.getValue();
+        if (value == null) {
+            return null;
+        }
 
         if (command.equals(value) && expectedActions.contains(Action.COMMAND_INPUT)) {
             return Action.COMMAND_INPUT;
