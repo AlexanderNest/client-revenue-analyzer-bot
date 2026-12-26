@@ -15,6 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
+/**
+ * Запуск рассылки админом
+ */
 @Component
 public class SendMessageToUsersHandler extends StatefulCommandHandler<State, SendMessageToUserRequest> {
 

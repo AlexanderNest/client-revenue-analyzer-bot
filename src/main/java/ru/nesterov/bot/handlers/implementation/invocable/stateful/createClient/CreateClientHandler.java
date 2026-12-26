@@ -16,6 +16,9 @@ import java.text.SimpleDateFormat;
 import java.util.List;
 
 @Slf4j
+/**
+ * Процесс регистрации нового пользователя
+ */
 @Component
 public class CreateClientHandler extends StatefulCommandHandler<State, CreateClientRequest> {
 

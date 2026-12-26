@@ -19,6 +19,9 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Получение месячного отчета для выбранного месяца
+ */
 @Component
 public class GetMonthStatisticsCommandHandler extends StatefulCommandHandler<State, MonthRequest> {
 

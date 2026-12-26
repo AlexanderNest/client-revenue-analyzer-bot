@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
+/**
+ * Получение годового отчета за указанный год
+ */
 @Component
 public class GetYearBusynessStatisticsHandler extends StatefulCommandHandler<State, ru.nesterov.bot.dto.GetYearBusynessStatisticsRequest> {
 
