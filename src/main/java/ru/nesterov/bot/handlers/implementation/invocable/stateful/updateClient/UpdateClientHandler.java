@@ -52,6 +52,13 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
         addTransition(State.CHANGE_DESCRIPTION, Action.ANY_STRING, State.APPROVE_PHONE_CHANGE,
                 this::processDescription, this::renderApprovePhoneChange);
 
+        addTransition(State.APPROVE_ACQUISITION_SOURCE_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_ACQUISITION_SOURCE_CHANGE,
+                this::renderApproveAcquisitionSourceChange);
+        addTransition(State.APPROVE_ACQUISITION_SOURCE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_ACQUISITION_SOURCE,
+                this::renderAskNewAcquisitionSource);
+        addTransition(State.CHANGE_ACQUISITION_SOURCE, Action.ANY_STRING, State.APPROVE_ACQUISITION_SOURCE_CHANGE,
+                this::processNewAcquisitionSource, this::renderApproveAcquisitionSourceChange);
+
         addTerminalTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.FINISH,
                 this::processUpdateClient, this::renderUpdatedClientEdit);
         addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PHONE,
@@ -131,6 +138,18 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
         processUpdateClient(ctx);
     }
 
+    private List<PartialBotApiMethod<?>> renderApproveAcquisitionSourceChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить источник?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewAcquisitionSource(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новый источник: ");
+    }
+
+    private void processNewAcquisitionSource(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setAcquisitionSource(ctx.getUpdate().getMessage().getText());
+    }
+
     private List<PartialBotApiMethod<?>> renderUpdatedClientPlain(StepContext<State, UpdateClientRequest> ctx) {
         return renderPlain(ctx, formatUpdateClients((UpdateClientResponse) ctx.getResult()));
     }
@@ -159,7 +178,8 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
                 "Имя: " + response.getName(),
                 "Стоимость за час: " + response.getPricePerHour(),
                 "Описание: " + response.getDescription(),
-                "Номер телефона: " + response.getPhone()
+                "Номер телефона: " + response.getPhone(),
+                "Источник: " + response.getAcquisitionSource()
         );
     }
 }

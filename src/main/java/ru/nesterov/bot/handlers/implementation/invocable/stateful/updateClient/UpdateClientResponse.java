@@ -8,4 +8,5 @@ public class UpdateClientResponse {
     private Integer pricePerHour;
     private String description;
     private String phone;
+    private String acquisitionSource;
 }
