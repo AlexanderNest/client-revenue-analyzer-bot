@@ -10,14 +10,16 @@ import ru.nesterov.bot.handlers.abstractions.CommandHandler;
 import ru.nesterov.bot.handlers.abstractions.InvocableCommandHandler;
 import ru.nesterov.bot.handlers.abstractions.Priority;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
+import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.handlers.implementation.UndefinedHandler;
 import ru.nesterov.bot.handlers.implementation.invocable.stateful.createUser.CreateUserHandler;
 import ru.nesterov.bot.integration.ClientRevenueAnalyzerIntegrationClient;
+import ru.nesterov.bot.session.StatefulSession;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Predicate;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 @Component
@@ -30,6 +32,8 @@ public class HandlersService {
     private final UndefinedHandler undefinedHandler;
     private final CreateUserHandler createUserHandler;
     private final ClientRevenueAnalyzerIntegrationClient integrationClient;
+    private final StatefulSessionService sessionService;
+    private final ButtonCallbackService buttonCallbackService;
 
     private final List<StatefulCommandHandler<?, ?>> statefulCommandHandlers;
     private final List<InvocableCommandHandler> invocableCommandHandlers;
@@ -39,14 +43,19 @@ public class HandlersService {
     public HandlersService(List<CommandHandler> commandHandlers,
                            List<StatefulCommandHandler<?, ?>> statefulCommandHandlers,
                            UndefinedHandler undefinedHandler,
-                           CreateUserHandler createUserHandler, ClientRevenueAnalyzerIntegrationClient integrationClient,
-                           List<InvocableCommandHandler> invocableCommandHandlers) {
+                           CreateUserHandler createUserHandler,
+                           ClientRevenueAnalyzerIntegrationClient integrationClient,
+                           List<InvocableCommandHandler> invocableCommandHandlers,
+                           StatefulSessionService sessionService,
+                           ButtonCallbackService buttonCallbackService) {
         this.commandHandlers = commandHandlers;
         this.statefulCommandHandlers = statefulCommandHandlers;
         this.integrationClient = integrationClient;
         this.invocableCommandHandlers = invocableCommandHandlers;
         this.undefinedHandler = undefinedHandler;
         this.createUserHandler = createUserHandler;
+        this.sessionService = sessionService;
+        this.buttonCallbackService = buttonCallbackService;
 
         highestPriorityCommandHandlers = commandHandlers.stream()
                 .filter(ch -> ch.getPriority() == Priority.HIGHEST)
@@ -87,60 +96,49 @@ public class HandlersService {
             return createUserHandler;
         }
 
+        long chatId = TelegramUpdateUtils.getChatId(update);
+
         if (isCommandUpdate(update)) {
-            resetAllHandlers(TelegramUpdateUtils.getChatId(update));
+            sessionService.reset(chatId);
+            return selectByPriority(update);
         }
 
-        CommandHandler started = getStartedHandler(update);
-        if (started != null) {
-            return started;
+        Optional<StatefulSession<?, ?>> activeSession = sessionService.getSession(chatId);
+        if (activeSession.isPresent()) {
+            StatefulCommandHandler<?, ?> activeHandler = activeSession.get().getHandler();
+
+            if (update.getCallbackQuery() != null) {
+                ButtonCallback callback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
+                if (callback.getSessionId() != null || activeHandler.getCommand().equals(callback.getCommand())) {
+                    return activeHandler;
+                }
+            } else {
+                return activeHandler;
+            }
         }
 
-        return Stream.of(highestPriorityCommandHandlers, normalPriorityCommandHandlers, lowestPriorityCommandHandlers)
+        return selectByPriority(update);
+    }
+
+    private CommandHandler selectByPriority(Update update) {
+        CommandHandler selected = Stream.of(highestPriorityCommandHandlers, normalPriorityCommandHandlers, lowestPriorityCommandHandlers)
                 .map(handlers -> selectHandler(handlers, update))
                 .filter(Objects::nonNull)
                 .findFirst()
-                .orElseGet(() -> {
-                    log.warn("Не удалось найти Handler для этого Update [{}]", update);
-                    return undefinedHandler;
-                });
+                .orElse(null);
+
+        if (selected != null) {
+            return selected;
+        }
+
+        log.warn("Не удалось найти Handler для этого Update [{}]", update);
+        return undefinedHandler;
     }
 
     private boolean isUnregisteredUser(Update update) {
         GetUserRequest getUserRequest = new GetUserRequest();
         getUserRequest.setUsername(String.valueOf(TelegramUpdateUtils.getUserId(update)));
-
         return integrationClient.getUserByUsername(getUserRequest) == null;
-    }
-
-    public void resetBrokeHandler(CommandHandler commandHandler, long userId) {
-        if (commandHandler instanceof StatefulCommandHandler<?, ?>) {
-            ((StatefulCommandHandler<?, ?>) commandHandler).resetState(userId);
-        }
-    }
-
-    public void resetFinishedHandlers(Long userId) {
-        resetHandlers(userId, handler -> handler.isFinishedOrNotStarted(userId));
-    }
-
-    public void resetAllHandlers(Long userId) {
-        resetHandlers(userId, handler -> true);
-    }
-
-    private void resetHandlers(Long userId, Predicate<StatefulCommandHandler<?, ?>> predicate) {
-        statefulCommandHandlers.stream()
-                .filter(predicate)
-                .forEach(handler -> handler.resetState(userId));
-    }
-
-    private CommandHandler getStartedHandler(Update update) {
-        long chatId = TelegramUpdateUtils.getChatId(update);
-
-        return statefulCommandHandlers.stream()
-                .filter(handler -> !handler.isFinishedOrNotStarted(chatId))
-                .findFirst()
-                .filter(handler -> handler.isApplicable(update))
-                .orElse(null);
     }
 
     private CommandHandler selectHandler(List<CommandHandler> commandHandlers, Update update) {

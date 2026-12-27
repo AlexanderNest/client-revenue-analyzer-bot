@@ -1,14 +1,13 @@
 package ru.nesterov.bot.handlers.implementation.invocable.stateful.getClientStatisticHandler;
 
-import lombok.SneakyThrows;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
-import org.telegram.telegrambots.meta.api.objects.Update;
 import ru.nesterov.bot.dto.GetClientStatisticResponse;
 import ru.nesterov.bot.handlers.abstractions.StatefulCommandHandler;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.statemachine.dto.Action;
 import ru.nesterov.bot.statemachine.dto.NoMemory;
+import ru.nesterov.bot.statemachine.dto.StepContext;
 import ru.nesterov.bot.utils.TelegramUpdateUtils;
 
 import java.text.NumberFormat;
@@ -23,42 +22,34 @@ public class GetClientStatisticHandler extends StatefulCommandHandler<State, NoM
     }
 
     @Override
-    public void initTransitions() {
-        stateMachineProvider
-                .addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::handleCommandInputAndSendClientNamesKeyboard)
+    protected void initTransitions() {
+        addTransition(State.STARTED, Action.COMMAND_INPUT, State.SELECT_CLIENT, this::renderSelectClient);
+        addTerminalTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.FINISH,
+                this::processClientStatistic, this::renderClientStatistic);
+    }
 
-                .addTransition(State.SELECT_CLIENT, Action.ANY_CALLBACK_INPUT, State.FINISH, this::handleClientNameAndSendReport);
+    private List<PartialBotApiMethod<?>> renderSelectClient(StepContext<State, NoMemory> ctx) {
+        return getClientNamesKeyboard(ctx.getUpdate(), "Выберите клиента, чью статистику хотите узнать:");
+    }
+
+    private void processClientStatistic(StepContext<State, NoMemory> ctx) {
+        long userId = ctx.getUpdate().getCallbackQuery().getFrom().getId();
+        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(ctx.getUpdate().getCallbackQuery().getData());
+        ctx.setResult(client.getClientStatistic(userId, buttonCallback.getValue()));
+    }
+
+    private List<PartialBotApiMethod<?>> renderClientStatistic(StepContext<State, NoMemory> ctx) {
+        GetClientStatisticResponse response = (GetClientStatisticResponse) ctx.getResult();
+        if (response == null) {
+            return getPlainSendMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()), "У пользователя нет встреч");
+        }
+        return editMessage(TelegramUpdateUtils.getChatId(ctx.getUpdate()),
+                TelegramUpdateUtils.getMessageId(ctx.getUpdate()), formatIncomeReport(response), null);
     }
 
     @Override
     public String getCommand() {
         return "Узнать статистику по клиенту";
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleClientNameAndSendReport(Update update) {
-        long userId = update.getCallbackQuery().getFrom().getId();
-        ButtonCallback buttonCallback = buttonCallbackService.buildButtonCallback(update.getCallbackQuery().getData());
-        GetClientStatisticResponse response = client.getClientStatistic(userId, buttonCallback.getValue());
-
-        if (response == null) {
-            return getPlainSendMessage(
-                    TelegramUpdateUtils.getChatId(update),
-                    "У пользователя нет встреч"
-            );
-        }
-
-        return editMessage(
-                TelegramUpdateUtils.getChatId(update),
-                TelegramUpdateUtils.getMessageId(update),
-                formatIncomeReport(response),
-                null
-        );
-    }
-
-    @SneakyThrows
-    private List<PartialBotApiMethod<?>> handleCommandInputAndSendClientNamesKeyboard(Update update) {
-        return getClientNamesKeyboard(update, "Выберите клиента, чью статистику хотите узнать:");
     }
 
     private static String formatIncomeReport(GetClientStatisticResponse response) {

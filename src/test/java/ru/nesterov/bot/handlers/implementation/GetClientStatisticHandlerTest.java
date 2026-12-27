@@ -189,6 +189,7 @@ public class GetClientStatisticHandlerTest extends RegisteredUserHandlerTest {
         ButtonCallback buttonCallback = new ButtonCallback();
         buttonCallback.setCommand(COMMAND);
         buttonCallback.setValue(callbackValue);
+        attachActiveSessionId(buttonCallback, callbackQuery);
         callbackQuery.setData(buttonCallbackService.getTelegramButtonCallbackString(buttonCallback));
 
         Update update = new Update();

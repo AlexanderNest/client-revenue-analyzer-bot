@@ -85,6 +85,7 @@ public class SendMessageToUsersHandlerTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(sendMessageToUsersHandler.getCommand());
         callback.setValue("false");
+        attachActiveSessionId(callback, callbackQuery);
         callbackQuery.setData(buttonCallbackService.getTelegramButtonCallbackString(callback));
 
         update3.setCallbackQuery(callbackQuery);
@@ -156,6 +157,7 @@ public class SendMessageToUsersHandlerTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(sendMessageToUsersHandler.getCommand());
         callback.setValue("true");
+        attachActiveSessionId(callback, callbackQuery);
         callbackQuery.setData(buttonCallbackService.getTelegramButtonCallbackString(callback));
 
         update3.setCallbackQuery(callbackQuery);
@@ -198,6 +200,7 @@ public class SendMessageToUsersHandlerTest extends RegisteredUserHandlerTest {
         callbackQuery.setMessage(message);
         callback.setCommand(sendMessageToUsersHandler.getCommand());
         callback.setValue("false");
+        attachActiveSessionId(callback, callbackQuery);
         callbackQuery.setData(buttonCallbackService.getTelegramButtonCallbackString(callback));
 
 
