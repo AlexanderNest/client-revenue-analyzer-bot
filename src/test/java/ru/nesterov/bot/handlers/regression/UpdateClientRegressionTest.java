@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -37,24 +38,27 @@ class UpdateClientRegressionTest extends StatefulRegressionBaseTest {
         GetActiveClientResponse c1 = new GetActiveClientResponse();
         c1.setId(1);
         c1.setName("Борис");
+        c1.setAcquisitionSource("Telegram");
         GetActiveClientResponse c2 = new GetActiveClientResponse();
         c2.setId(2);
         c2.setName("Анна");
         when(client.getActiveClients(org.mockito.ArgumentMatchers.anyLong())).thenReturn(List.of(c1, c2));
     }
 
-    @ParameterizedTest(name = "name={0}, price={1}, desc={2}, phone={3}")
+    @ParameterizedTest(name = "name={0}, price={1}, desc={2}, phone={3}, source={4}")
     @MethodSource("combinations")
-    void allSixteenCombinationsOfFieldUpdatesProduceExpectedRequest(boolean changeName,
-                                                                   boolean changePrice,
-                                                                   boolean changeDescription,
-                                                                   boolean changePhone) {
+    void allThirtyTwoCombinationsOfFieldUpdatesProduceExpectedRequest(boolean changeName,
+                                                                      boolean changePrice,
+                                                                      boolean changeDescription,
+                                                                      boolean changePhone,
+                                                                      boolean changeAcquisitionSource) {
         stubClients();
         UpdateClientResponse response = new UpdateClientResponse();
         response.setName("Итоговое имя");
         response.setPricePerHour(3000);
         response.setDescription("Итоговое описание");
         response.setPhone("0000");
+        response.setAcquisitionSource(changeAcquisitionSource ? "По рекомендации" : "Telegram");
         when(client.updateClient(anyLong(), any())).thenReturn(response);
 
         // 1. Команда и выбор клиента
@@ -77,13 +81,19 @@ class UpdateClientRegressionTest extends StatefulRegressionBaseTest {
         List<PartialBotApiMethod<?>> afterDesc = applyApproveAndOptionalInput(afterPrice,
                 changeDescription, "Новое описание", "Введите новое описание клиента: ", "Обновить номер телефона клиента?");
 
-        // 5. Телефон (последний шаг сразу вызывает backend)
-        ReplyKeyboard lastKeyboard = keyboardOf(afterDesc);
+        // 5. Телефон
+        List<PartialBotApiMethod<?>> afterPhone = applyApproveAndOptionalInput(afterDesc,
+                changePhone, "79990001122", "Введите новый номер телефона: ", "Обновить источник?");
+        verify(client, times(0)).updateClient(anyLong(), any());
+
+        // 6. Источник
+        ReplyKeyboard lastKeyboard = keyboardOf(afterPhone);
         List<PartialBotApiMethod<?>> finish;
-        if (changePhone) {
-            List<PartialBotApiMethod<?>> askPhone = dispatch(callback(approveButton(lastKeyboard, true)));
-            assertPrompt(askPhone, "Введите новый номер телефона: ");
-            finish = dispatch(text("79990001122"));
+        if (changeAcquisitionSource) {
+            List<PartialBotApiMethod<?>> askSource = dispatch(callback(approveButton(lastKeyboard, true)));
+            assertPrompt(askSource, "Введите новый источник: ");
+            verify(client, times(0)).updateClient(anyLong(), any());
+            finish = dispatch(text("По рекомендации"));
         } else {
             finish = dispatch(callback(approveButton(lastKeyboard, false)));
         }
@@ -93,8 +103,9 @@ class UpdateClientRegressionTest extends StatefulRegressionBaseTest {
                 "Имя: Итоговое имя",
                 "Стоимость за час: 3000",
                 "Описание: Итоговое описание",
-                "Номер телефона: 0000");
-        if (changePhone) {
+                "Номер телефона: 0000",
+                "Источник: " + response.getAcquisitionSource());
+        if (changeAcquisitionSource) {
             assertEquals(expectedText, singleSend(finish).getText());
         } else {
             assertInstanceOf(EditMessageText.class, finish.get(0));
@@ -112,15 +123,17 @@ class UpdateClientRegressionTest extends StatefulRegressionBaseTest {
         else assertNull(req.getDescription());
         if (changePhone) assertEquals("79990001122", req.getPhone());
         else assertNull(req.getPhone());
+        if (changeAcquisitionSource) assertEquals("По рекомендации", req.getAcquisitionSource());
+        else assertNull(req.getAcquisitionSource());
 
         if (!changeName) assertNull(req.getNewName());
     }
 
     private List<PartialBotApiMethod<?>> applyApproveAndOptionalInput(List<PartialBotApiMethod<?>> previous,
-                                                                     boolean change,
-                                                                     String input,
-                                                                     String inputPrompt,
-                                                                     String nextPrompt) {
+                                                                      boolean change,
+                                                                      String input,
+                                                                      String inputPrompt,
+                                                                      String nextPrompt) {
         ReplyKeyboard keyboard = keyboardOf(previous);
         if (change) {
             List<PartialBotApiMethod<?>> askInput = dispatch(callback(approveButton(keyboard, true)));
@@ -155,8 +168,9 @@ class UpdateClientRegressionTest extends StatefulRegressionBaseTest {
         return Stream.of(Boolean.FALSE, Boolean.TRUE).flatMap(a ->
                 Stream.of(Boolean.FALSE, Boolean.TRUE).flatMap(b ->
                         Stream.of(Boolean.FALSE, Boolean.TRUE).flatMap(c ->
-                                Stream.of(Boolean.FALSE, Boolean.TRUE).map(d ->
-                                        Arguments.of(a, b, c, d)))));
+                                Stream.of(Boolean.FALSE, Boolean.TRUE).flatMap(d ->
+                                        Stream.of(Boolean.FALSE, Boolean.TRUE).map(e ->
+                                                Arguments.of(a, b, c, d, e))))));
     }
 
     @org.junit.jupiter.api.Test

@@ -3,6 +3,7 @@ package ru.nesterov.bot.handlers.implementation.invocable;
 import lombok.SneakyThrows;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.telegram.telegrambots.meta.api.methods.PartialBotApiMethod;
@@ -19,6 +20,7 @@ import ru.nesterov.bot.dto.GetActiveClientResponse;
 import ru.nesterov.bot.handlers.RegisteredUserHandlerTest;
 import ru.nesterov.bot.handlers.callback.ButtonCallback;
 import ru.nesterov.bot.handlers.implementation.invocable.stateful.updateClient.UpdateClientHandler;
+import ru.nesterov.bot.handlers.implementation.invocable.stateful.updateClient.UpdateClientRequest;
 import ru.nesterov.bot.handlers.implementation.invocable.stateful.updateClient.UpdateClientResponse;
 
 import java.util.ArrayList;
@@ -26,10 +28,13 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ContextConfiguration(classes = {
@@ -114,10 +119,23 @@ public class UpdateClientHandlerTest extends RegisteredUserHandlerTest {
         List<PartialBotApiMethod<?>> step6Result = handler.handle(noPhoneUpdate);
 
         assertEquals(1, step6Result.size());
-        EditMessageText successMessage = (EditMessageText) step6Result.get(0);
+        EditMessageText sourceConfirmationMessage = (EditMessageText) step6Result.get(0);
+        assertEquals("Обновить источник?", sourceConfirmationMessage.getText());
+        verify(client, never()).updateClient(anyLong(), any());
+
+        Update noSourceUpdate = createUpdateWithCallbackQuery("Нет");
+        List<PartialBotApiMethod<?>> step7Result = handler.handle(noSourceUpdate);
+
+        assertEquals(1, step7Result.size());
+        EditMessageText successMessage = (EditMessageText) step7Result.get(0);
         assertTrue(successMessage.getText().contains("Клиент успешно обновлен!"));
         assertTrue(successMessage.getText().contains("Имя: Макс"));
         assertTrue(successMessage.getText().contains("Стоимость за час: 999"));
+        assertTrue(successMessage.getText().contains("Источник: Telegram"));
+
+        ArgumentCaptor<UpdateClientRequest> captor = ArgumentCaptor.forClass(UpdateClientRequest.class);
+        verify(client).updateClient(eq(1L), captor.capture());
+        assertNull(captor.getValue().getAcquisitionSource());
     }
 
     @Test
@@ -130,6 +148,7 @@ public class UpdateClientHandlerTest extends RegisteredUserHandlerTest {
         updateResponse.setPricePerHour(1200);
         updateResponse.setDescription("Новое описание");
         updateResponse.setPhone("+79998887766");
+        updateResponse.setAcquisitionSource("По рекомендации");
         when(client.updateClient(eq(1L), any())).thenReturn(updateResponse);
 
         Update update = createUpdateWithMessage(handler.getCommand());
@@ -191,12 +210,33 @@ public class UpdateClientHandlerTest extends RegisteredUserHandlerTest {
         List<PartialBotApiMethod<?>> step10Result = handler.handle(newPhoneUpdate);
 
         assertEquals(1, step10Result.size());
-        SendMessage successMessage = (SendMessage) step10Result.get(0);
+        SendMessage sourceConfirmationMessage = (SendMessage) step10Result.get(0);
+        assertEquals("Обновить источник?", sourceConfirmationMessage.getText());
+        verify(client, never()).updateClient(anyLong(), any());
+
+        Update yesSourceUpdate = createUpdateWithCallbackQuery("Да");
+        List<PartialBotApiMethod<?>> step11Result = handler.handle(yesSourceUpdate);
+
+        assertEquals(1, step11Result.size());
+        SendMessage askSourceMessage = (SendMessage) step11Result.get(0);
+        assertEquals("Введите новый источник: ", askSourceMessage.getText());
+        verify(client, never()).updateClient(anyLong(), any());
+
+        Update newSourceUpdate = createUpdateWithTextMessage("По рекомендации");
+        List<PartialBotApiMethod<?>> step12Result = handler.handle(newSourceUpdate);
+
+        assertEquals(1, step12Result.size());
+        SendMessage successMessage = (SendMessage) step12Result.get(0);
         assertTrue(successMessage.getText().contains("Клиент успешно обновлен!"));
         assertTrue(successMessage.getText().contains("Имя: Максим"));
         assertTrue(successMessage.getText().contains("Стоимость за час: 1200"));
         assertTrue(successMessage.getText().contains("Описание: Новое описание"));
         assertTrue(successMessage.getText().contains("Номер телефона: +79998887766"));
+        assertTrue(successMessage.getText().contains("Источник: По рекомендации"));
+
+        ArgumentCaptor<UpdateClientRequest> captor = ArgumentCaptor.forClass(UpdateClientRequest.class);
+        verify(client).updateClient(eq(1L), captor.capture());
+        assertEquals("По рекомендации", captor.getValue().getAcquisitionSource());
     }
 
     private List<GetActiveClientResponse> createClients() {
@@ -217,6 +257,7 @@ public class UpdateClientHandlerTest extends RegisteredUserHandlerTest {
         response.setPricePerHour(999);
         response.setDescription("SSS");
         response.setPhone("+79990001122");
+        response.setAcquisitionSource("Telegram");
         return response;
     }
 
