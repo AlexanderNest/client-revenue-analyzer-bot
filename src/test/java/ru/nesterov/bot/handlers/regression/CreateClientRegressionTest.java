@@ -35,6 +35,7 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
                 .pricePerHour(2500)
                 .description("Математика")
                 .phone("89991234567")
+                .acquisitionSource("Telegram")
                 .startDate(startDate)
                 .active(true)
                 .build();
@@ -51,8 +52,9 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         assertChatAndText(singleSend(dispatch(text("Маша"))), "Введите стоимость за час");
         assertChatAndText(singleSend(dispatch(text("2500"))), "Введите описание");
         assertChatAndText(singleSend(dispatch(text("Математика"))), "Введите номер телефона");
+        assertChatAndText(singleSend(dispatch(text("89991234567"))), "Введите источник");
 
-        List<PartialBotApiMethod<?>> question = dispatch(text("89991234567"));
+        List<PartialBotApiMethod<?>> question = dispatch(text("Telegram"));
         SendMessage questionMessage = singleSend(question);
         assertChatAndText(questionMessage, "Включить генерацию нового имени, если клиент с таким именем уже существует?");
         assertKeyboardRows(questionMessage, "Да|Нет");
@@ -66,7 +68,8 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
                 "Стоимость за час: 2500",
                 "Описание: Математика",
                 "Дата начала встреч: " + date,
-                "Номер телефона: 89991234567");
+                "Номер телефона: 89991234567",
+                "Источник: Telegram");
         assertChatAndText(singleSend(finish), expected);
 
         ArgumentCaptor<CreateClientRequest> captor = ArgumentCaptor.forClass(CreateClientRequest.class);
@@ -76,6 +79,7 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         assertEquals(2500, sent.getPricePerHour());
         assertEquals("Математика", sent.getDescription());
         assertEquals("89991234567", sent.getPhone());
+        assertEquals("Telegram", sent.getAcquisitionSource());
         assertEquals(Boolean.TRUE, sent.getIdGenerationNeeded());
     }
 
@@ -86,7 +90,8 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("2500"));
         dispatch(text("Математика"));
-        SendMessage q = singleSend(dispatch(text("89991234567")));
+        dispatch(text("89991234567"));
+        SendMessage q = singleSend(dispatch(text("Telegram")));
 
         List<PartialBotApiMethod<?>> finish = dispatch(callback(approveButton(q.getReplyMarkup(), false)));
         assertEquals(true, ((SendMessage) finish.get(0)).getText().startsWith("Клиент успешно зарегистрирован!"));
@@ -105,7 +110,8 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("1000"));
         dispatch(text("desc"));
-        SendMessage q = singleSend(dispatch(text("123")));
+        dispatch(text("123"));
+        SendMessage q = singleSend(dispatch(text("Telegram")));
 
         List<PartialBotApiMethod<?>> result = dispatch(callback(approveButton(q.getReplyMarkup(), true)));
         assertChatAndText(singleSend(result), "Клиент с таким именем уже существует");
@@ -124,7 +130,8 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("1000"));
         dispatch(text("desc"));
-        SendMessage q = singleSend(dispatch(text("999")));
+        dispatch(text("999"));
+        SendMessage q = singleSend(dispatch(text("Telegram")));
 
         assertChatAndText(singleSend(dispatch(callback(approveButton(q.getReplyMarkup(), false)))), conflict.getErrorMessage());
     }
@@ -149,7 +156,8 @@ class CreateClientRegressionTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("1500"));
         dispatch(text("d"));
-        SendMessage q = singleSend(dispatch(text("777")));
+        dispatch(text("777"));
+        SendMessage q = singleSend(dispatch(text("Telegram")));
         dispatch(callback(approveButton(q.getReplyMarkup(), true)));
 
         // Новый сценарий после завершения

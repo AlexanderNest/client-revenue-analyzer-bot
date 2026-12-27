@@ -40,8 +40,10 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
                 this::processPrice, this::renderAskDescription);
         addTransition(State.DESCRIPTION_INPUT, Action.ANY_STRING, State.NUMBER_INPUT,
                 this::processDescription, this::renderAskPhone);
-        addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT,
-                this::processPhone, this::renderAskIdGeneration);
+        addTransition(State.NUMBER_INPUT, Action.ANY_STRING, State.ACQUISITION_SOURCE_INPUT,
+                this::processPhone, this::renderAskAcquisitionSource);
+        addTransition(State.ACQUISITION_SOURCE_INPUT, Action.ANY_STRING, State.CLIENT_NAME_GENERATION_INPUT,
+                this::processAcquisitionSource, this::renderAskIdGeneration);
 
         addTerminalTransition(State.CLIENT_NAME_GENERATION_INPUT, Action.CALLBACK_TRUE, State.FINISH,
                 this::processIdGenerationEnabled, this::renderCreateResult);
@@ -75,6 +77,14 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
 
     private void processPhone(StepContext<State, CreateClientRequest> ctx) {
         ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskAcquisitionSource(StepContext<State, CreateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите источник");
+    }
+
+    private void processAcquisitionSource(StepContext<State, CreateClientRequest> ctx) {
+        ctx.getMemory().setAcquisitionSource(ctx.getUpdate().getMessage().getText());
     }
 
     private List<PartialBotApiMethod<?>> renderAskIdGeneration(StepContext<State, CreateClientRequest> ctx) {
@@ -128,6 +138,7 @@ public class CreateClientHandler extends StatefulCommandHandler<State, CreateCli
                 "Стоимость за час: " + response.getPricePerHour(),
                 "Описание: " + response.getDescription(),
                 "Дата начала встреч: " + formatter.format(response.getStartDate()),
-                "Номер телефона: " + response.getPhone());
+                "Номер телефона: " + response.getPhone(),
+                "Источник: " + response.getAcquisitionSource());
     }
 }

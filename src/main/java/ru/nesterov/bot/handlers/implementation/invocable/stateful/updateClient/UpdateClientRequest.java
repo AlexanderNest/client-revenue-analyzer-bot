@@ -9,5 +9,6 @@ public class UpdateClientRequest {
     private Integer pricePerHour;
     private String description;
     private String phone;
+    private String acquisitionSource;
 }
 

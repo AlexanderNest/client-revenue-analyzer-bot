@@ -52,12 +52,19 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
         addTransition(State.CHANGE_DESCRIPTION, Action.ANY_STRING, State.APPROVE_PHONE_CHANGE,
                 this::processDescription, this::renderApprovePhoneChange);
 
-        addTerminalTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.FINISH,
-                this::processUpdateClient, this::renderUpdatedClientEdit);
+        addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_FALSE, State.APPROVE_ACQUISITION_SOURCE_CHANGE,
+                this::renderEditApproveAcquisitionSourceChange);
         addTransition(State.APPROVE_PHONE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_PHONE,
                 this::renderAskNewPhone);
-        addTerminalTransition(State.CHANGE_PHONE, Action.ANY_STRING, State.FINISH,
-                this::processPhoneAndUpdateClient, this::renderUpdatedClientPlain);
+        addTransition(State.CHANGE_PHONE, Action.ANY_STRING, State.APPROVE_ACQUISITION_SOURCE_CHANGE,
+                this::processPhone, this::renderApproveAcquisitionSourceChange);
+
+        addTerminalTransition(State.APPROVE_ACQUISITION_SOURCE_CHANGE, Action.CALLBACK_FALSE, State.FINISH,
+                this::processUpdateClient, this::renderUpdatedClientEdit);
+        addTransition(State.APPROVE_ACQUISITION_SOURCE_CHANGE, Action.CALLBACK_TRUE, State.CHANGE_ACQUISITION_SOURCE,
+                this::renderAskNewAcquisitionSource);
+        addTerminalTransition(State.CHANGE_ACQUISITION_SOURCE, Action.ANY_STRING, State.FINISH,
+                this::processAcquisitionSourceAndUpdateClient, this::renderUpdatedClientPlain);
     }
 
     private void processClientName(StepContext<State, UpdateClientRequest> ctx) {
@@ -126,8 +133,24 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
         return renderPlain(ctx, "Введите новый номер телефона: ");
     }
 
-    private void processPhoneAndUpdateClient(StepContext<State, UpdateClientRequest> ctx) {
+    private void processPhone(StepContext<State, UpdateClientRequest> ctx) {
         ctx.getMemory().setPhone(ctx.getUpdate().getMessage().getText());
+    }
+
+    private List<PartialBotApiMethod<?>> renderEditApproveAcquisitionSourceChange(StepContext<State, UpdateClientRequest> ctx) {
+        return editCurrentApproveKeyboardMessage(ctx.getUpdate(), "Обновить источник?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderApproveAcquisitionSourceChange(StepContext<State, UpdateClientRequest> ctx) {
+        return getApproveKeyBoardMessage(ctx.getUpdate(), "Обновить источник?");
+    }
+
+    private List<PartialBotApiMethod<?>> renderAskNewAcquisitionSource(StepContext<State, UpdateClientRequest> ctx) {
+        return renderPlain(ctx, "Введите новый источник: ");
+    }
+
+    private void processAcquisitionSourceAndUpdateClient(StepContext<State, UpdateClientRequest> ctx) {
+        ctx.getMemory().setAcquisitionSource(ctx.getUpdate().getMessage().getText());
         processUpdateClient(ctx);
     }
 
@@ -159,7 +182,8 @@ public class UpdateClientHandler extends StatefulCommandHandler<State, UpdateCli
                 "Имя: " + response.getName(),
                 "Стоимость за час: " + response.getPricePerHour(),
                 "Описание: " + response.getDescription(),
-                "Номер телефона: " + response.getPhone()
+                "Номер телефона: " + response.getPhone(),
+                "Источник: " + response.getAcquisitionSource()
         );
     }
 }

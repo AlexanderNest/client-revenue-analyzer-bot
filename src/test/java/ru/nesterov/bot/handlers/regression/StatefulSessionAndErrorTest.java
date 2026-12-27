@@ -96,7 +96,8 @@ class StatefulSessionAndErrorTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("100"));
         dispatch(text("desc"));
-        var q = singleSend(dispatch(text("123")));
+        dispatch(text("123"));
+        var q = singleSend(dispatch(text("Telegram")));
         List<PartialBotApiMethod<?>> finish = dispatch(callback(approveButton(q.getReplyMarkup(), false)));
         assertEquals("Возникла ошибка. Обратитесь к разработчику", singleSend(finish).getText());
         assertTrue(sessionService.getSession(chatId).isEmpty(), "Ошибка backend должна сбрасывать сессию");
@@ -113,7 +114,8 @@ class StatefulSessionAndErrorTest extends StatefulRegressionBaseTest {
         dispatch(text("Маша"));
         dispatch(text("100"));
         dispatch(text("desc"));
-        var q = singleSend(dispatch(text("123")));
+        dispatch(text("123"));
+        var q = singleSend(dispatch(text("Telegram")));
         List<PartialBotApiMethod<?>> finish = dispatch(callback(approveButton(q.getReplyMarkup(), true)));
         assertEquals("Имя занято", singleSend(finish).getText());
         assertTrue(sessionService.getSession(chatId).isEmpty(), "После CONFLICT сессия не должна оставаться активной");

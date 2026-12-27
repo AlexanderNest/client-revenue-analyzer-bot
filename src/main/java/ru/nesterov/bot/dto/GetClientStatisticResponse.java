@@ -12,6 +12,7 @@ public class GetClientStatisticResponse {
     private Date startDate;
     private long serviceDuration;
     private String phone;
+    private String acquisitionSource;
     private double successfulMeetingsHours;
     private double cancelledMeetingsHours;
     private double incomePerHour;

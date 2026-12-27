@@ -34,6 +34,8 @@ class GetActiveClientsHandlerTest extends RegisteredUserHandlerTest {
         clientResponse2.setName("Анна");
         clientResponse2.setPricePerHour(100);
         clientResponse2.setDescription("Zzz");
+        clientResponse.setAcquisitionSource("Telegram");
+        clientResponse2.setAcquisitionSource("Instagram");
 
         List<GetActiveClientResponse> getActiveClientsResponseList = List.of(clientResponse, clientResponse2);
 
@@ -43,11 +45,13 @@ class GetActiveClientsHandlerTest extends RegisteredUserHandlerTest {
 
         String expectedMessage =
                 "1. Макс" + System.lineSeparator() +
-                "     Тариф: 999 руб/час" + System.lineSeparator() +
-                "     Описание: SSS" + System.lineSeparator() + System.lineSeparator() +
-                "2. Анна" + System.lineSeparator() +
-                "     Тариф: 100 руб/час" + System.lineSeparator() +
-                "     Описание: Zzz" + System.lineSeparator() + System.lineSeparator();
+                        "     Тариф: 999 руб/час" + System.lineSeparator() +
+                        "     Описание: SSS" + System.lineSeparator() +
+                        "     Источник: Telegram" + System.lineSeparator() + System.lineSeparator() +
+                        "2. Анна" + System.lineSeparator() +
+                        "     Тариф: 100 руб/час" + System.lineSeparator() +
+                        "     Описание: Zzz" + System.lineSeparator() +
+                        "     Источник: Instagram" + System.lineSeparator() + System.lineSeparator();
 
         assertEquals(1, result.size());
         SendMessage sendMessage = (SendMessage) result.get(0);

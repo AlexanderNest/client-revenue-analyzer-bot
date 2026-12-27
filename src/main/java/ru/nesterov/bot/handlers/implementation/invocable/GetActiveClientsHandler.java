@@ -37,11 +37,12 @@ public class GetActiveClientsHandler extends InvocableCommandHandler {
         for (int i = 0; i < activeClientResponseList.size(); i++) {
             GetActiveClientResponse clientResponse = activeClientResponseList.get(i);
             String clientDescription = String.format(
-                    "%d. %s%n     Тариф: %d руб/час%n     Описание: %s%n%n",
+                    "%d. %s%n     Тариф: %d руб/час%n     Описание: %s%n     Источник: %s%n%n",
                     i + 1,
                     clientResponse.getName(),
                     clientResponse.getPricePerHour(),
-                    clientResponse.getDescription()
+                    clientResponse.getDescription(),
+                    clientResponse.getAcquisitionSource()
             );
 
             activeClientsResponse.append(clientDescription);

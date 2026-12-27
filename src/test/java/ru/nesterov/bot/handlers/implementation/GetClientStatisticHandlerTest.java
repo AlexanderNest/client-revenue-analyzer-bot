@@ -86,6 +86,7 @@ public class GetClientStatisticHandlerTest extends RegisteredUserHandlerTest {
         GetClientStatisticResponse client1 = new GetClientStatisticResponse();
         client1.setName("Клиент 1");
         client1.setPhone("+123456789");
+        client1.setAcquisitionSource("Telegram");
         client1.setDescription("Test Client");
         client1.setStartDate(new SimpleDateFormat("dd.MM.yyyy").parse("20.09.2025"));
         client1.setServiceDuration(30);
@@ -113,6 +114,7 @@ public class GetClientStatisticHandlerTest extends RegisteredUserHandlerTest {
                         "Имя: Клиент 1\n" +
                         "ID: 0\n" +
                         "Телефон: +123456789\n" +
+                        "Источник: Telegram\n" +
                         "─────────────────────────────\n" +
                         "Описание: Test Client\n" +
                         "Начало обучения: 20.09.2025\n" +
